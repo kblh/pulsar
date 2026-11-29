@@ -752,6 +752,9 @@ export function mountUi({ engine, effectsEl, modulesEl, synthsEl, sequenceEl, ad
       ...{ melodic: melodicControls, rhythmic: rhythmicControls, drone: droneControls, synth: synthControls }[m.type](m, live),
       group('sends', ...sends.map((x) => x.row)),
     ];
+    // the pattern view joins the rhythm section when the module has one (a melodic module), so it is one tab on a phone
+    const rhythmGroup = controls.find((c) => c.classList?.contains('group') && c.querySelector('.group-title')?.textContent === 'rhythm');
+    if (rhythmGroup && rows.length) rhythmGroup.append(grid);
     const card = createCard({
       kind: isSynth ? 'module synth' : 'module',
       iconName: { melodic: 'note', rhythmic: 'drum', drone: 'wave', synth: 'pads' }[m.type],
@@ -761,7 +764,7 @@ export function mountUi({ engine, effectsEl, modulesEl, synthsEl, sequenceEl, ad
       trail: synthOn ? [synthOn.node] : [],
       quick: [el('span', { className: 'card-volume' }, volume.node, panKnob(engine, m))],
       actions: [cloneBtn, exportBtn, remove],
-      body: [el('div', { className: 'groups' }, ...controls, ...(rows.length ? [group('pattern view', grid)] : []))],
+      body: [el('div', { className: 'groups' }, ...controls, ...(rows.length && !rhythmGroup ? [group('pattern view', grid)] : []))],
       detail,
     });
     createSectionNav({ scroller: card.node, head: card.node.querySelector('.card-head'), groups: [...card.node.querySelectorAll('.group')] });
