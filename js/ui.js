@@ -655,12 +655,30 @@ export function mountUi({ engine, effectsEl, modulesEl, synthsEl, sequenceEl, ad
     panels.delete(id);
   }
 
+  /** The hamburger in a card's detail header: clone, export and remove live in its menu. */
+  function actionsMenu(items) {
+    const button = iconButton('menu', { label: 'actions' });
+    const panel = el('div', { className: 'menu card-menu', role: 'menu', hidden: true });
+    createMenu({
+      button,
+      panel,
+      render(p) {
+        for (const it of items) {
+          p.append(menuItem(it));
+          if (it !== items[items.length - 1]) p.append(el('div', { className: 'menu-sep', role: 'separator' }));
+        }
+      },
+    });
+    return el('span', { className: 'card-menu-wrap' }, button, panel);
+  }
+
   function addFxPanel(fx) {
     const bypass = createSwitch({ label: 'effect on', on: fx.enabled, onToggle: () => { engine.setFxEnabled(fx, !fx.enabled); bypass.set(fx.enabled); } });
-    const remove = iconButton('trash', { label: 'remove effect', onClick: () => removeFxPanel(fx.id) });
-    const cloneBtn = iconButton('clone', {
-      label: 'clone effect',
-      onClick: async () => {
+    const remove = { icon: 'trash', label: 'remove', onSelect: () => removeFxPanel(fx.id) };
+    const cloneBtn = {
+      icon: 'clone',
+      label: 'clone',
+      onSelect: async () => {
         if (engine.effects.length >= MAX_EFFECTS) return say(`at most ${MAX_EFFECTS} effects`);
         let copy = null;
         try {
@@ -673,7 +691,7 @@ export function mountUi({ engine, effectsEl, modulesEl, synthsEl, sequenceEl, ad
           say('could not clone the effect');
         }
       },
-    });
+    };
     const pedal = createPedal({
       fx,
       setParam: (key, v) => engine.setFxParam(fx, key, v),
@@ -689,7 +707,7 @@ export function mountUi({ engine, effectsEl, modulesEl, synthsEl, sequenceEl, ad
       iconName: 'fx',
       nameEditor: el('span', {}, `${fx.id} `, nameEditor(fx)),
       lead: [bypass.node],
-      actions: [cloneBtn, remove],
+      actions: [actionsMenu([cloneBtn, remove])],
       body: [controls],
       detail,
     });
@@ -702,10 +720,11 @@ export function mountUi({ engine, effectsEl, modulesEl, synthsEl, sequenceEl, ad
     // A synth is switched on or off like an effect (only one is on at a time); the other modules start and stop.
     const synthOn = isSynth ? createSwitch({ label: 'synth on', on: m.running, onToggle: () => { engine.setRunning(m, !m.running); synthOn.set(m.running); } }) : null;
     const toggle = isSynth ? null : iconButton('play', { label: 'start', className: 'play', onClick: () => engine.toggle(m) });
-    const remove = iconButton('trash', { label: 'remove module', onClick: () => removeModulePanel(m.id) });
-    const cloneBtn = iconButton('clone', {
-      label: 'clone module',
-      onClick: () => {
+    const remove = { icon: 'trash', label: 'remove', onSelect: () => removeModulePanel(m.id) };
+    const cloneBtn = {
+      icon: 'clone',
+      label: 'clone',
+      onSelect: () => {
         if (engine.modules.length >= MAX_MODULES) return say(`at most ${MAX_MODULES} modules`);
         const index = new Map(engine.effects.map((fx, i) => [fx.id, i]));
         const data = {
@@ -719,11 +738,12 @@ export function mountUi({ engine, effectsEl, modulesEl, synthsEl, sequenceEl, ad
           say('could not clone the module');
         }
       },
-    });
-    const exportBtn = iconButton('export', {
-      label: 'export module',
-      onClick: () => defaultDownload(moduleFilename(m.name), moduleToFile(serializeModule(m, engine.stoppedByTransport))),
-    });
+    };
+    const exportBtn = {
+      icon: 'export',
+      label: 'export',
+      onSelect: () => defaultDownload(moduleFilename(m.name), moduleToFile(serializeModule(m, engine.stoppedByTransport))),
+    };
     const volume = createSlider({
       min: 0, max: 1, step: 0.01, ariaLabel: 'volume', value: m.volume ?? 1,
       onInput: (v) => {
@@ -763,7 +783,7 @@ export function mountUi({ engine, effectsEl, modulesEl, synthsEl, sequenceEl, ad
       lead: toggle ? [toggle] : [],
       trail: synthOn ? [synthOn.node] : [],
       quick: [el('span', { className: 'card-volume' }, volume.node, panKnob(engine, m))],
-      actions: [cloneBtn, exportBtn, remove],
+      actions: [actionsMenu([cloneBtn, exportBtn, remove])],
       body: [el('div', { className: 'groups' }, ...controls, ...(rows.length && !rhythmGroup ? [group('pattern view', grid)] : []))],
       detail,
     });
@@ -873,10 +893,11 @@ export function mountUi({ engine, effectsEl, modulesEl, synthsEl, sequenceEl, ad
           return close();
         },
       });
+      const sep = () => el('div', { className: 'menu-sep', role: 'separator' });
       panel.append(newItem);
       if (scenes) {
-        panel.append(menuItem({ icon: 'load', label: 'load', onSelect: () => scenes.openLoad() }));
-        panel.append(menuItem({ icon: 'save', label: 'save', onSelect: () => scenes.openSave() }));
+        panel.append(sep(), menuItem({ icon: 'load', label: 'load', onSelect: () => scenes.openLoad() }));
+        panel.append(sep(), menuItem({ icon: 'save', label: 'save', onSelect: () => scenes.openSave() }));
       }
       if (accent) {
         const swatches = el('div', { className: 'swatches' });
@@ -899,7 +920,7 @@ export function mountUi({ engine, effectsEl, modulesEl, synthsEl, sequenceEl, ad
           keepOpen: true,
           onSelect: () => (swatches.isConnected ? swatches.remove() : themeItem.after(swatches)), // stays open, so colours can be tried
         });
-        panel.append(themeItem);
+        panel.append(sep(), themeItem);
       }
     },
   });

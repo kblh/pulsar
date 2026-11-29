@@ -47,6 +47,13 @@ export function mountScenes({ engine, store, sceneUi, panelEl, say, titleEl = nu
     renaming = null;
     render();
   };
+  // like the other menus: a press outside or Escape closes it
+  const onOutside = (e) => { if (!panelEl.contains(e.target)) setMode(null); };
+  const onEscape = (e) => {
+    if (e.key !== 'Escape' || (e.target.closest?.('input') && mode === 'save')) return;
+    e.preventDefault();
+    setMode(null);
+  };
   const setMode = (next) => {
     mode = next;
     disarmDelete();
@@ -236,22 +243,32 @@ export function mountScenes({ engine, store, sceneUi, panelEl, say, titleEl = nu
   }
 
   function render() {
+    document.removeEventListener('pointerdown', onOutside, true);
+    document.removeEventListener('keydown', onEscape, true);
+    if (mode) {
+      document.addEventListener('pointerdown', onOutside, true);
+      document.addEventListener('keydown', onEscape, true);
+    }
     showTitle();
     panelEl.replaceChildren();
     if (mode === 'save') panelEl.append(saveRow());
     if (mode === 'load') {
       const scenes = store.list();
-      if (!scenes.length) panelEl.append(el('div', { className: 'muted', textContent: 'no saved scenes' }));
-      for (const entry of scenes) panelEl.append(sceneRow(entry));
+      const sep = () => el('div', { className: 'menu-sep', role: 'separator' });
       const importBtn = iconButton('import', { label: 'import scenes' });
       importBtn.onclick = () => fileInput.click();
-      const actions = el('div', { className: 'row' }, importBtn);
+      const closeLoad = iconButton('close', { label: 'close' });
+      closeLoad.onclick = () => setMode(null);
+      const top = el('div', { className: 'row' }, importBtn);
       if (scenes.length) {
         const all = iconButton('export', { label: 'export all scenes' });
         all.onclick = exportAll;
-        actions.append(all);
+        top.append(all);
       }
-      panelEl.append(actions);
+      top.append(el('span', { className: 'spacer' }), closeLoad);
+      panelEl.append(top);
+      if (!scenes.length) panelEl.append(sep(), el('div', { className: 'muted', textContent: 'no saved scenes' }));
+      for (const entry of scenes) panelEl.append(sep(), sceneRow(entry));
     }
   }
   render();
