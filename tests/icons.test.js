@@ -3,8 +3,10 @@ import assert from 'node:assert/strict';
 import { ICON_PATHS, icon } from '../js/icons.js';
 
 const NAMES = [
-  'check', 'clone', 'close', 'down', 'drum', 'export', 'fx', 'import', 'list', 'load', 'menu', 'metronome', 'mute', 'new', 'next', 'note',
-  'pads', 'play', 'plus', 'prev', 'rename', 'save', 'sound', 'stop', 'theme', 'trash', 'up', 'use', 'wave',
+  'check', 'clock', 'clone', 'close', 'dice', 'down', 'drum', 'envelope', 'evolve', 'export', 'fx', 'grid',
+  'import', 'kalimba', 'keys', 'list', 'load', 'menu', 'metronome', 'mute', 'new', 'next', 'note', 'osc',
+  'pads', 'play', 'plus', 'prev', 'rename', 'rhythm', 'save', 'scale', 'sends', 'sound', 'stop', 'theme',
+  'touch', 'trash', 'up', 'use', 'wave',
 ];
 
 test('the icon set has exactly the agreed names', () => {

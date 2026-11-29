@@ -1,4 +1,5 @@
 import { snap, toFraction, fromFraction, valueChars, fractionFromX, keyValue, createGesture } from './hud.js';
+import { icon } from './icons.js';
 
 function el(tag, props = {}, ...children) {
   const e = Object.assign(document.createElement(tag), props);
@@ -103,7 +104,7 @@ export function createSlider({ min, max, step, value, scale = 'linear', format, 
   };
 }
 
-/** A radio group of buttons. Options are strings or `{ value, label }`. `set` does not call `onChange`. */
+/** A radio group of buttons. Options are strings or `{ value, label, icon? }` (with `icon` the button shows only the icon). `set` does not call `onChange`. */
 export function createSegmented({ options, value, onChange, ariaLabel }) {
   const items = options.map((o) => (typeof o === 'string' ? { value: o, label: o } : o));
   const node = el('div', { className: 'hud-seg' });
@@ -111,7 +112,12 @@ export function createSegmented({ options, value, onChange, ariaLabel }) {
   if (ariaLabel) node.setAttribute('aria-label', ariaLabel);
   let cur = value;
   const buttons = items.map((it) => {
-    const b = el('button', { type: 'button', textContent: it.label });
+    const b = el('button', { type: 'button' });
+    if (it.icon) { // an icon-only option: the label is its title and accessible name
+      b.append(icon(it.icon));
+      b.title = it.label;
+      b.setAttribute('aria-label', it.label);
+    } else b.textContent = it.label;
     b.setAttribute('role', 'radio');
     b.addEventListener('click', () => choose(it.value));
     return b;

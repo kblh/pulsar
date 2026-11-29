@@ -30,6 +30,7 @@ import { mountSequenceCard } from './sequence-ui.js';
 import { createDetail } from './detail.js';
 import { createMelodicModule, createRhythmicModule, createDroneModule, createSynthModule } from './module.js';
 import { createPlayPads } from './play-pads.js';
+import { createSectionNav } from './section-nav.js';
 
 
 function el(tag, props = {}, ...children) {
@@ -352,7 +353,7 @@ function rootPicker(m) {
 
 /** The live synth: pads to play, three oscillators, an envelope and a scale. */
 const PAD_LAYOUT_KEY = 'pulsar.padLayout';
-const padLayoutOptions = [{ value: 'grid', label: 'grid' }, { value: 'keys', label: 'keys' }, { value: 'kalimba', label: 'kalimba' }];
+const padLayoutOptions = [{ value: 'grid', label: 'grid', icon: 'grid' }, { value: 'keys', label: 'keys', icon: 'keys' }, { value: 'kalimba', label: 'kalimba', icon: 'kalimba' }];
 
 function synthControls(m, live) {
   let padLayout = 'grid';
@@ -763,6 +764,7 @@ export function mountUi({ engine, effectsEl, modulesEl, synthsEl, sequenceEl, ad
       body: [el('div', { className: 'groups' }, ...controls, ...(rows.length ? [group('pattern view', grid)] : []))],
       detail,
     });
+    card.node.append(createSectionNav({ scroller: card.node, head: card.node.querySelector('.card-head'), groups: [...card.node.querySelectorAll('.group')] }).node);
     (isSynth && synthsEl ? synthsEl : modulesEl).append(card.node);
     panels.set(m.id, { card, rows: [...rows, ...live], module: m, toggle, synthOn });
   }
