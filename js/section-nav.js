@@ -9,37 +9,35 @@ export const SECTION_ICONS = {
 export const sectionIcon = (title) => SECTION_ICONS[title] ?? 'list';
 
 /**
- * A bar of section icons for a module's detail on a small screen: a tap scrolls that section to just under the sticky header,
- * and the icon of the section being read is marked (`aria-current`). `scroller` is the element that scrolls (the open card),
- * `head` its sticky header, `groups` the section nodes (each with an `h3` title). CSS decides when the bar shows.
+ * Tabs for a module's detail on a small screen: a row of section icons, and only the chosen section is shown (the others lose
+ * `active-tab`; CSS hides them on a small screen, a wide one shows all). `head` is the sticky header the row joins,
+ * `scroller` the open card (back to the top on a switch), `groups` the section nodes (each with an `h3` title).
  */
 export function createSectionNav({ scroller, head, groups }) {
   const node = document.createElement('nav');
   node.className = 'section-nav';
   node.setAttribute('aria-label', 'sections');
-  const items = groups.map((g) => {
+  node.setAttribute('role', 'tablist');
+  let current = 0;
+  const buttons = groups.map((g, i) => {
     const title = g.querySelector('.group-title')?.textContent ?? '';
     const b = iconButton(sectionIcon(title), { label: title, className: 'section-btn' });
-    b.addEventListener('click', () => {
-      const top = scroller.scrollTop + g.getBoundingClientRect().top - head.getBoundingClientRect().bottom;
-      scroller.scrollTo({ top, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
-    });
+    b.setAttribute('role', 'tab');
+    b.addEventListener('click', () => select(i));
     node.append(b);
-    return { g, b };
+    return b;
   });
-  node.hidden = items.length < 2;
-
-  let current = -1;
-  function update() {
-    const line = head.getBoundingClientRect().bottom + 16;
-    let at = 0;
-    items.forEach((it, i) => { if (it.g.getBoundingClientRect().top <= line) at = i; });
-    if (scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 2) at = items.length - 1; // the last one may be too short to reach the line
-    if (at === current) return;
+  function select(at) {
     current = at;
-    items.forEach((it, i) => (i === at ? it.b.setAttribute('aria-current', 'true') : it.b.removeAttribute('aria-current')));
+    groups.forEach((g, i) => g.classList.toggle('active-tab', i === at));
+    buttons.forEach((b, i) => {
+      b.setAttribute('aria-selected', String(i === at));
+      if (i === at) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current');
+    });
+    scroller.scrollTop = 0;
   }
-  scroller.addEventListener('scroll', update, { passive: true });
-  update();
-  return { node, update };
+  node.hidden = groups.length < 2;
+  select(0);
+  head.append(node);
+  return { node, select, current: () => current };
 }

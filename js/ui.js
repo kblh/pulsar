@@ -764,7 +764,7 @@ export function mountUi({ engine, effectsEl, modulesEl, synthsEl, sequenceEl, ad
       body: [el('div', { className: 'groups' }, ...controls, ...(rows.length ? [group('pattern view', grid)] : []))],
       detail,
     });
-    card.node.append(createSectionNav({ scroller: card.node, head: card.node.querySelector('.card-head'), groups: [...card.node.querySelectorAll('.group')] }).node);
+    createSectionNav({ scroller: card.node, head: card.node.querySelector('.card-head'), groups: [...card.node.querySelectorAll('.group')] });
     (isSynth && synthsEl ? synthsEl : modulesEl).append(card.node);
     panels.set(m.id, { card, rows: [...rows, ...live], module: m, toggle, synthOn });
   }

@@ -126,18 +126,16 @@ header.bar button { min-height: 44px; min-width: 44px; color: var(--accent); }
   padding: 0 var(--pad-r) 0 var(--pad-l); background: var(--bg); border-bottom: 1px solid var(--line);
 }
 .card.open .card-head .card-volume { flex: 1 1 100%; max-width: none; order: 10; }
-/* section navigation of a module detail: icons above the transport bar, only on a small screen */
+/* section tabs of a module detail: on a small screen one section at a time, the icons in the sticky header, a slimmer header */
 .section-nav { display: none; }
 @media (max-width: 720px) {
-  .card.open .section-nav:not([hidden]) {
-    display: flex; justify-content: space-around; position: fixed; left: 0; right: 0; z-index: 25;
-    bottom: calc(var(--transport-h) + env(safe-area-inset-bottom)); padding: 0 var(--pad-r) 0 var(--pad-l);
-    background: var(--bg); border-top: 1px solid var(--line);
-  }
-  .card.open:has(.section-nav:not([hidden])) { padding-bottom: calc(24px + 48px + var(--transport-h) + env(safe-area-inset-bottom)); }
+  .card.open .section-nav:not([hidden]) { display: flex; justify-content: space-around; flex: 1 1 100%; order: 20; }
+  .card.open .group:not(.active-tab) { display: none; }
+  .card.open .card-volume .knob-label, .card.open .card-volume .knob-value { display: none; }
+  .card.open .card-head .card-volume { min-height: 44px; }
 }
-.section-btn { min-width: 44px; min-height: 48px; color: var(--dim); }
-.section-btn[aria-current=true] { color: var(--accent); text-shadow: 0 0 8px var(--glow); }
+.section-btn { flex: 1 1 0; min-height: 44px; color: var(--dim); border-bottom: 2px solid transparent; }
+.section-btn[aria-selected=true] { color: var(--accent); border-bottom-color: var(--accent); text-shadow: 0 0 8px var(--glow); }
 .card-head button { min-width: 44px; min-height: 44px; }
 .card-close { font-size: 22px; line-height: 1; }
 /* effect pedal: a plain enclosure in the theme's colours, a knob per parameter, the silkscreen name, an LED and a footswitch */
