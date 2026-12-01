@@ -225,7 +225,7 @@ function melodicControls(m, live) {
     const size = melodicPool(m.params.pitchConfig, 0).length; // the notes of one octave; an index past them is an octave higher
     const idx = (i) => Math.min(m.state.melody.current[i], m.pool.length - 1);
     const on = m.state.rhythm.current;
-    rhythmGrid.setLabels(on.map((o, i) => (o ? midiName(m.pool[idx(i)]) : '')), on.map((o, i) => (o ? Math.floor(idx(i) / size) : 0)));
+    rhythmGrid.setLabels(on.map((o, i) => (o ? midiName(m.pool[idx(i)]) : '')), on.map((o, i) => (o ? Math.floor(idx(i) / size) : 0)), m.state.velocities);
   };
   paint();
   live.push({ update: (playhead) => { paint(); rhythmGrid.setPlayhead(playhead); } });

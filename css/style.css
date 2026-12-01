@@ -303,9 +303,14 @@ input[type=range] { flex: 1 1 8ch; accent-color: var(--accent); padding: 0; }
   min-width: 44px; min-height: 44px; aspect-ratio: 1; border: 1px solid var(--line); border-radius: 4px; background: transparent;
 }
 .pad { padding: 0; font-size: 12px; color: var(--fg); }
-.pad[aria-pressed=true][data-oct="1"] { background: color-mix(in srgb, var(--accent) 20%, transparent); }
-.pad[aria-pressed=true][data-oct="2"] { background: color-mix(in srgb, var(--accent) 9%, transparent); }
-.pad[aria-pressed=true] { background: color-mix(in srgb, var(--accent) 35%, transparent); border-color: var(--accent); }
+.pad[aria-pressed=true] { background: color-mix(in srgb, var(--accent) var(--lit, 35%), transparent); border-color: var(--accent); }
+/* the octave above the base one: one or two dots over the note */
+.pad[data-oct="1"], .pad[data-oct="2"] { position: relative; }
+.pad[data-oct="1"]::before, .pad[data-oct="2"]::before {
+  position: absolute; top: 3px; left: 0; right: 0; line-height: 1; font-size: 12px; letter-spacing: 2px; text-indent: 2px; color: var(--accent);
+}
+.pad[data-oct="1"]::before { content: '\2022'; }
+.pad[data-oct="2"]::before { content: '\2022\2022'; }
 .play-pads { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; touch-action: none; grid-template-columns: repeat(4, minmax(56px, 84px)); }
 .play-pad { font-size: 12px; color: var(--dim); }
 /* the root of the scale is tinted, the fifth less so */
