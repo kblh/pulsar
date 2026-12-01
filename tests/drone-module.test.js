@@ -54,7 +54,7 @@ function setup(overrides = {}) {
   return { ...env, m, step };
 }
 
-const voiceGains = (log) => log.gains.slice(1);
+const voiceGains = (log) => log.gains.slice(1).filter((g) => g.calls[0]?.[0] === 'value' && g.calls[0][1] === 0 && g.calls.some((c) => c[0] === 'target')); // the main gain of each voice (not the level of an oscillator)
 
 test('first tick creates one root voice that fades in from 0', () => {
   const { m, log, step } = setup();
@@ -210,7 +210,7 @@ test('making an active extra the root promotes it instead of doubling it', () =>
 test('wave change crossfades to new voices instead of switching the oscillator type', () => {
   const { m, log, step } = setup();
   step(1);
-  m.setParam('wave', 'square');
+  m.setParam('osc:0', { wave: 'square' });
   assert.equal(log.oscs[0].type, 'sine');
   assert.equal(log.oscs[0].stopped.length, 1);
   assert.equal(log.oscs.length, 2);
@@ -299,120 +299,107 @@ test('changing rate takes effect immediately', () => {
 });
 
 const lastDetune = (o) => o.detune.calls.filter((c) => c[0] === 'target').at(-1)?.[1];
+const levelOf = (log, o) => log.gains[log.oscs.indexOf(o) + 2]; // gains: out, voice, then a level per oscillator of a one-voice module
 
-test('drone osc 2: defaults are a plain voice and values are validated', () => {
+test('drone oscillators: the first one sounds alone at first, values are validated', () => {
   const m = createDroneModule();
-  assert.deepEqual([m.params.wave2, m.params.mix, m.params.detune], ['sawtooth', 0, 0]);
-  m.setParam('mix', 9); assert.equal(m.params.mix, 1);
-  m.setParam('mix', -2); assert.equal(m.params.mix, 0);
-  m.setParam('mix', '0.4'); assert.equal(m.params.mix, 0.4);
-  for (const bad of [NaN, 'abc', null, true, undefined, {}]) { m.setParam('mix', bad); assert.equal(m.params.mix, 0.4, String(bad)); }
-  m.setParam('detune', 1e9); assert.equal(m.params.detune, 50);
-  m.setParam('detune', -1e9); assert.equal(m.params.detune, -50);
-  m.setParam('detune', 12.6); assert.equal(m.params.detune, 13);
-  for (const bad of [NaN, 'abc', null, true, undefined]) { m.setParam('detune', bad); assert.equal(m.params.detune, 13, String(bad)); }
-  m.setParam('wave2', 'square'); assert.equal(m.params.wave2, 'square');
-  for (const bad of ['evil', 5, null, undefined, '']) { m.setParam('wave2', bad); assert.equal(m.params.wave2, 'square', String(bad)); }
-  const made = createDroneModule({ mix: 9, detune: 'abc', wave2: 'evil' });
-  assert.deepEqual([made.params.wave2, made.params.mix, made.params.detune], ['sawtooth', 1, 0]);
+  assert.deepEqual(m.params.oscs.map((o) => [o.wave, o.level]), [['sine', 1], ['sawtooth', 0], ['square', 0]]);
+  m.setParam('osc:1', { level: 9, detune: 1e9 });
+  assert.deepEqual([m.params.oscs[1].level, m.params.oscs[1].detune], [1, 50]);
+  m.setParam('osc:1', { level: -2, detune: 12.6, octave: 9 });
+  assert.deepEqual([m.params.oscs[1].level, m.params.oscs[1].detune, m.params.oscs[1].octave], [0, 13, 2]);
+  for (const bad of [{ level: NaN }, { wave: 'evil' }, { detune: 'abc' }, null, 5]) {
+    const before = JSON.stringify(m.params.oscs);
+    m.setParam('osc:1', bad);
+    assert.equal(JSON.stringify(m.params.oscs), before, JSON.stringify(bad));
+  }
+  m.setParam('osc:7', { level: 1 });
+  assert.equal(m.params.oscs.length, 3);
 });
 
-test('drone osc 2: a voice created with mix > 0 has both oscillators', () => {
-  const { log, step } = setup({ mix: 0.4, wave2: 'square', detune: 9 });
+test('drone oscillators: an older module (wave, wave2, mix, detune) becomes the first two oscillators', () => {
+  const m = createDroneModule({ wave: 'square', wave2: 'triangle', mix: 0.25, detune: 9 });
+  assert.deepEqual(m.params.oscs.map((o) => [o.wave, o.level, o.detune]), [['square', 0.75, 0], ['triangle', 0.25, 9], ['square', 0, 0]]);
+  assert.ok(!('wave' in m.params) && !('mix' in m.params));
+});
+
+test('drone oscillators: a voice has an oscillator for each one with a level, at its octave and detune', () => {
+  const { log, step } = setup({ oscs: [{ wave: 'sine', level: 1 }, { wave: 'square', level: 0.5, octave: 1, detune: 9 }, { level: 0 }] });
   step(0.025);
   assert.equal(log.oscs.length, 2);
-  assert.deepEqual([log.oscs[0].type, log.oscs[1].type], ['sine', 'square']);
+  assert.deepEqual(log.oscs.map((o) => o.type), ['sine', 'square']);
+  assert.ok(Math.abs(log.oscs[1].frequency.value - 2 * midiFreq(36)) < 1e-6);
   assert.equal(log.oscs[1].detune.calls.find((c) => c[0] === 'value')[1], 9);
 });
 
-test('drone osc 2: moving mix and detune is heard at once on the sounding voice', () => {
+test('drone oscillators: moving a level or the detune is heard at once, without a new voice', () => {
+  const { m, log, step } = setup({ oscs: [{ level: 1 }, { wave: 'square', level: 0.5 }, { level: 0 }] });
+  step(0.025);
+  assert.equal(log.oscs.length, 2);
+  m.setParam('osc:1', { detune: 20 });
+  assert.equal(lastDetune(log.oscs[1]), 20);
+  m.setParam('osc:1', { level: 1 });
+  assert.equal(log.oscs.length, 2);
+  assert.ok(Math.abs(levelOf(log, log.oscs[1]).calls.filter((c) => c[0] === 'target').at(-1)[1] - 0.5 * 0.5) < 1e-9, 'half of the sum, times the square gain');
+});
+
+test('drone oscillators: one coming in or going out of play, or a changed wave or octave, crossfades to new voices', () => {
   const { m, log, step } = setup();
   step(0.025);
   assert.equal(log.oscs.length, 1);
-  m.setParam('mix', 0.5);
-  assert.equal(log.oscs.length, 2);
-  assert.equal(log.oscs[1].type, 'sawtooth');
-  m.setParam('detune', 20);
-  assert.equal(lastDetune(log.oscs[1]), 20);
-  const gains = log.gains; // out, voice, A level, B level
-  m.setParam('mix', 0);
-  assert.equal(gains[3].calls.filter((c) => c[0] === 'target').at(-1)[1], 0);
-  assert.equal(log.oscs.length, 2);
+  m.setParam('osc:1', { level: 0.5 });
+  assert.equal(log.oscs.length, 3, 'a new voice with two oscillators');
+  assert.equal(log.oscs[0].stopped.length, 1, 'the old voice fades out');
+  m.setParam('osc:1', { wave: 'square' });
+  assert.equal(log.oscs.length, 5);
+  m.setParam('osc:1', { octave: -1 });
+  assert.equal(log.oscs.length, 7);
+  m.setParam('osc:1', { level: 0 });
+  assert.equal(log.oscs.length, 8, 'the second oscillator is out of play');
+  m.setParam('osc:1', { wave: 'triangle', octave: 1 });
+  assert.equal(log.oscs.length, 8, 'a silent oscillator changes without a new voice');
+  m.setParam('osc:1', { level: 0.5 });
+  assert.equal(log.oscs.at(-1).type, 'triangle', 'and plays the wave it was given when it comes back');
 });
 
-test('drone osc 2: every sounding voice follows, fading ones keep following, ended ones stop', () => {
-  const { m, log, step } = setup({ maxExtra: 2, rate: 10 });
+test('drone oscillators: every sounding voice follows a level, fading ones too, ended ones are forgotten', () => {
+  const { m, log, step } = setup({ maxExtra: 2, rate: 10, oscs: [{ level: 1 }, { wave: 'square', level: 0.5 }, { level: 0 }] });
   for (let i = 0; i < 80 && m.state.sounding().length < 2; i++) step(1);
   assert.ok(m.state.sounding().length >= 2, 'extras exist');
-  const before = log.oscs.length;
-  m.setParam('mix', 0.5);
-  assert.equal(log.oscs.length - before, m.state.sounding().length, 'each sounding voice got a second oscillator');
   for (let i = 0; i < 200 && !m.state.releasing().length; i++) step(1);
   assert.ok(m.state.releasing().length > 0, 'a voice is fading out');
   const total = log.oscs.length;
-  m.setParam('detune', 15);
-  assert.equal(log.oscs.length, total, 'fading voices get no new oscillator');
-  const followers = log.oscs.filter((o) => lastDetune(o) === 15);
+  m.setParam('osc:1', { detune: 15 });
+  assert.equal(log.oscs.length, total, 'no new oscillators');
+  const followers = log.oscs.filter((o) => o.type === 'square' && lastDetune(o) === 15);
   assert.ok(followers.length >= m.state.sounding().length + m.state.releasing().length, 'sounding and fading voices follow');
   for (const o of log.oscs) if (o.stopped.length) o.onended?.();
   const frozen = new Map(log.oscs.filter((o) => o.stopped.length).map((o) => [o, o.detune.calls.length]));
-  m.setParam('detune', 5);
-  // ended voices are forgotten: nothing was sent to oscillators that stopped and ended
+  m.setParam('osc:1', { detune: 5 });
   for (const [o, n] of frozen) assert.equal(o.detune.calls.length, n, 'an ended voice was touched');
 });
 
-test('drone osc 2: wave2 swaps the voices while mix > 0 and is only stored at mix 0', () => {
-  const a = setup({ mix: 0.5 });
-  a.step(1);
-  const before = a.log.oscs.length;
-  a.m.setParam('wave2', 'square');
-  assert.equal(a.log.oscs.length - before, 2, 'a new voice with both oscillators');
-  assert.equal(a.log.oscs[0].stopped.length, 1);
-  assert.equal(a.log.oscs[1].stopped.length, 1);
-  assert.equal(a.log.oscs.at(-1).type, 'square');
-  const b = setup();
-  b.step(1);
-  b.m.setParam('wave2', 'square');
-  assert.equal(b.log.oscs.length, 1);
-  assert.equal(b.log.oscs[0].stopped.length, 0);
-  b.m.setParam('mix', 0.5);
-  assert.equal(b.log.oscs[1].type, 'square', 'the stored wave 2 is used when the second oscillator appears');
-});
-
-test('drone osc 2: after the shutdown killed the voices mix moves nothing, and a restart starts from a clean list', () => {
+test('drone oscillators: after the shutdown killed the voices a change moves nothing, and a restart builds from the new settings', () => {
   mock.timers.enable({ apis: ['setTimeout'] });
   try {
-    const { m, log, step } = setup({ fade: 4 });
+    const { m, log, step } = setup({ fade: 4, oscs: [{ level: 1 }, { wave: 'square', level: 0.5 }, { level: 0 }] });
     step(1);
-    m.setParam('mix', 0.5);
     assert.equal(log.oscs.length, 2);
     m.stop();
     mock.timers.tick(8500); // the shutdown timer kills the voices
     for (const o of log.oscs) o.onended?.();
     const before = log.oscs.length;
-    m.setParam('mix', 0.8);
-    m.setParam('detune', 30);
+    m.setParam('osc:1', { detune: 30 });
     assert.equal(log.oscs.length, before, 'no oscillator for a voice that is gone');
-    const killedB = log.oscs[1];
-    const killedDetune = killedB.detune.calls.length;
+    const killed = log.oscs[1];
+    const killedCalls = killed.detune.calls.length;
     m.start();
     step(0.1);
-    assert.equal(log.oscs.length, before + 2, 'the new root voice starts with both oscillators (mix is 0.8)');
-    m.setParam('detune', 31);
-    assert.equal(killedB.detune.calls.length, killedDetune, 'the killed voice is forgotten');
+    assert.equal(log.oscs.length, before + 2, 'the new root voice starts with both oscillators');
+    m.setParam('osc:1', { detune: 31 });
+    assert.equal(killed.detune.calls.length, killedCalls, 'the killed voice is forgotten');
     assert.equal(lastDetune(log.oscs.at(-1)), 31);
   } finally {
     mock.timers.reset();
   }
-});
-
-test('drone osc 2: a wave 2 chosen while mix was 0 is the one that plays when the mix comes back', () => {
-  const { m, log, step } = setup();
-  step(0.025);
-  m.setParam('mix', 0.5);
-  m.setParam('mix', 0);
-  m.setParam('wave2', 'square');
-  m.setParam('mix', 0.5);
-  assert.equal(m.params.wave2, 'square');
-  assert.deepEqual(log.oscs.map((o) => o.type), ['sine', 'square']);
 });

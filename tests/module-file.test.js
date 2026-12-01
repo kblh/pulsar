@@ -38,9 +38,9 @@ test('serializeModule keeps what the module was set to, without sends', () => {
 
 test('a module of every type survives export, file and import', () => {
   const mel = createMelodicModule();
-  mel.setParam('mix', 0.35); mel.setParam('wave2', 'triangle'); mel.setParam('detune', 9); mel.setParam('env', { a: 0.4, s: 0.2 }); mel.setParam('bpm', 111);
+  mel.setParam('osc:1', { wave: 'triangle', level: 0.35, detune: 9, octave: 1 }); mel.setParam('env', { a: 0.4, s: 0.2 }); mel.setParam('bpm', 111);
   const dro = createDroneModule();
-  dro.setParam('mix', 0.6); dro.setParam('wave2', 'square'); dro.setParam('detune', -20); dro.setParam('rootNote', 'F#3');
+  dro.setParam('osc:2', { level: 0.6, detune: -20 }); dro.setParam('rootNote', 'F#3');
   const rhy = createRhythmicModule();
   rhy.setParam('voice:kick', 'x...x...x...x...'); rhy.setParam('bpm', 100);
   for (const [m, name] of [[mel, 'lead'], [dro, 'pad'], [rhy, 'drums']]) {
@@ -50,7 +50,8 @@ test('a module of every type survives export, file and import', () => {
     assert.equal(entries.length, 1);
     const back = entries[0];
     assert.deepEqual([back.type, back.name, back.volume, back.pan], [m.type, name, 0.5, 0.25]);
-    for (const k of ['bpm', 'mix', 'wave2', 'detune', 'rootNote']) if (k in m.params) assert.equal(back.params[k], m.params[k], k);
+    if ('oscs' in m.params) assert.deepEqual(back.params.oscs, m.params.oscs);
+    for (const k of ['bpm', 'rootNote']) if (k in m.params) assert.equal(back.params[k], m.params[k], k);
     if (m.type === 'melodic') assert.deepEqual(back.params.env, m.params.env);
     if (m.type === 'rhythmic') assert.equal(back.params.voices.kick, 'x...x...x...x...');
   }
@@ -80,9 +81,9 @@ test('values are clamped like in a scene', () => {
   const { entries } = parseModuleFile(JSON.stringify({ pulsar: 'module', module: data }));
   const m = entries[0];
   assert.equal(m.name.length, 24);
-  assert.equal(m.params.mix, 1);
-  assert.equal(m.params.detune, 50);
-  assert.ok(!('wave' in m.params));
+  assert.deepEqual(m.params.oscs.map((o) => [o.wave, o.level]), [['triangle', 0], ['sawtooth', 1], ['square', 0]], 'an older mix and wave are the first two oscillators');
+  assert.equal(m.params.oscs[1].detune, 50);
+  assert.ok(!('wave' in m.params) && !('mix' in m.params));
   assert.deepEqual([m.volume, m.pan, m.running], [1, -1, true]);
   // plain numbers such as bpm and swing are kept as written, exactly like in a scene; the module clamps them when it is built
   const built = createMelodicModule();

@@ -131,49 +131,54 @@ test('setParam env replaces the env object instead of mutating the old one', () 
 
 const oscCount = (created) => created.filter((k) => k === 'createOscillator').length;
 
-test('melodic osc 2: defaults and validation of wave2, mix and detune', () => {
+test('melodic oscillators: the first one sounds alone at first, values are validated', () => {
   const m = createMelodicModule();
-  assert.deepEqual([m.params.wave2, m.params.mix, m.params.detune], ['sawtooth', 0, 0]);
-  m.setParam('mix', 9); assert.equal(m.params.mix, 1);
-  m.setParam('mix', -2); assert.equal(m.params.mix, 0);
-  m.setParam('mix', '0.4'); assert.equal(m.params.mix, 0.4);
-  for (const bad of [NaN, 'abc', null, true, undefined, {}]) { m.setParam('mix', bad); assert.equal(m.params.mix, 0.4, String(bad)); }
-  m.setParam('detune', 1e9); assert.equal(m.params.detune, 50);
-  m.setParam('detune', -1e9); assert.equal(m.params.detune, -50);
-  m.setParam('detune', 12.6); assert.equal(m.params.detune, 13);
-  for (const bad of [NaN, 'abc', null, true, undefined]) { m.setParam('detune', bad); assert.equal(m.params.detune, 13, String(bad)); }
-  m.setParam('wave2', 'square'); assert.equal(m.params.wave2, 'square');
-  for (const bad of ['evil', 5, null, undefined, '']) { m.setParam('wave2', bad); assert.equal(m.params.wave2, 'square', String(bad)); }
-  const made = createMelodicModule({ mix: 9, detune: 'abc', wave2: 'evil' });
-  assert.deepEqual([made.params.wave2, made.params.mix, made.params.detune], ['sawtooth', 1, 0]);
+  assert.deepEqual(m.params.oscs.map((o) => [o.wave, o.level]), [['triangle', 1], ['sawtooth', 0], ['square', 0]]);
+  for (const k of ['wave', 'wave2', 'mix', 'detune']) assert.ok(!(k in m.params), k);
+  m.setParam('osc:1', { level: 9, detune: 1e9 });
+  assert.deepEqual([m.params.oscs[1].level, m.params.oscs[1].detune], [1, 50]);
+  m.setParam('osc:1', { level: '0.4', detune: 12.6, octave: -9, wave: 'square' });
+  assert.deepEqual(m.params.oscs[1], { wave: 'square', level: 0.4, detune: 13, octave: -2 });
+  for (const bad of [{ level: NaN }, { wave: 'evil' }, { detune: 'abc' }, null, 5]) {
+    const before = JSON.stringify(m.params.oscs);
+    m.setParam('osc:1', bad);
+    assert.equal(JSON.stringify(m.params.oscs), before, JSON.stringify(bad));
+  }
+  m.setParam('osc:3', { level: 1 });
+  assert.equal(m.params.oscs.length, 3);
 });
 
-test('melodic osc 2: every new note follows the current mix', () => {
-  const count = (mix) => {
+test('an older melodic module (wave, wave2, mix, detune) becomes the first two oscillators', () => {
+  const m = createMelodicModule({ wave: 'sine', wave2: 'square', mix: 0.5, detune: 9 });
+  assert.deepEqual(m.params.oscs.map((o) => [o.wave, o.level, o.detune]), [['sine', 0.5, 0], ['square', 0.5, 9], ['square', 0, 0]]);
+  const plain = createMelodicModule({ wave: 'square' });
+  assert.deepEqual(plain.params.oscs.map((o) => [o.wave, o.level]), [['square', 1], ['sawtooth', 0], ['square', 0]]);
+  const given = createMelodicModule({ oscs: [{ wave: 'sine', level: 0.3 }] });
+  assert.deepEqual(given.params.oscs.map((o) => [o.wave, o.level]), [['sine', 0.3], ['sawtooth', 0], ['square', 0]]);
+});
+
+test('melodic oscillators: every new note follows the current levels', () => {
+  const count = (set) => {
     const { ctx, created } = stubCtx();
     const m = createMelodicModule({ bpm: 240, rhythm: 'x...x...x...x...' });
-    if (mix !== undefined) m.setParam('mix', mix);
+    set?.(m);
     run(m, ctx, 0.6);
     return oscCount(created);
   };
   const plain = count();
   assert.ok(plain >= 2);
-  assert.equal(count(0), plain, 'mix 0 builds the same voices as a module that never heard of mix');
-  assert.equal(count(0.5), plain * 2, 'mix > 0 plays a second oscillator with every note');
-  const { ctx, created } = stubCtx();
-  const m = createMelodicModule({ bpm: 240, rhythm: 'x...x...x...x...' });
-  m.setParam('mix', 0.5);
-  m.setParam('mix', 0);
-  run(m, ctx, 0.6);
-  assert.equal(oscCount(created), plain);
+  assert.equal(count((m) => m.setParam('osc:1', { level: 0 })), plain, 'a level of 0 builds the same voices');
+  assert.equal(count((m) => m.setParam('osc:1', { level: 0.5 })), plain * 2, 'a second oscillator with every note');
+  assert.equal(count((m) => { m.setParam('osc:1', { level: 0.5 }); m.setParam('osc:2', { level: 0.5 }); }), plain * 3);
+  assert.equal(count((m) => { m.setParam('osc:1', { level: 0.5 }); m.setParam('osc:1', { level: 0 }); }), plain);
 });
 
-test('the rhythmic module has no osc 2 parameters and ignores them', () => {
+test('the rhythmic module has no oscillators and ignores them', () => {
   const m = createRhythmicModule();
-  for (const k of ['wave2', 'mix', 'detune']) assert.ok(!(k in m.params), k);
-  m.setParam('mix', 0.5);
-  m.setParam('wave2', 'square');
-  assert.ok(!('mix' in m.params) && !('wave2' in m.params));
+  assert.ok(!('oscs' in m.params));
+  m.setParam('osc:0', { level: 0.5 });
+  m.setParam('oscs', [{ level: 1 }]);
+  assert.ok(!('oscs' in m.params));
 });
 
 function noteTimes(tempo, own = 60) {

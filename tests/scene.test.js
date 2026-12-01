@@ -224,33 +224,44 @@ test('validateScene accepts a bitcrusher and clamps its parameters', () => {
 
 const oscModule = (type, params) => ({ type, name: type, params, volume: 1, pan: 0, running: true, sends: [] });
 
-test('validateScene keeps wave 2, mix and detune of melodic and drone modules and clamps them', () => {
+test('validateScene keeps the oscillators of melodic and drone modules and clamps them', () => {
   const { scene } = validateScene({
     version: 1,
     effects: [],
     modules: [
-      oscModule('melodic', { wave2: 'square', mix: 0.4, detune: -12 }),
-      oscModule('drone', { wave2: 'triangle', mix: 1, detune: 50 }),
-      oscModule('melodic', { wave2: 'evil', mix: 9, detune: 1e9 }),
-      oscModule('drone', { wave2: 5, mix: 'abc', detune: NaN }),
-      oscModule('melodic', { mix: -3, detune: 12.6 }),
+      oscModule('melodic', { oscs: [{ wave: 'sine', level: 0.5 }, { wave: 'square', level: 1, octave: -1, detune: -12 }, { wave: 'evil', level: 9, octave: 9, detune: 1e9 }] }),
+      oscModule('drone', { oscs: [{ wave: 5, level: 'abc', detune: NaN }, null] }),
     ],
   });
-  assert.deepEqual([scene.modules[0].params.wave2, scene.modules[0].params.mix, scene.modules[0].params.detune], ['square', 0.4, -12]);
-  assert.deepEqual([scene.modules[1].params.wave2, scene.modules[1].params.mix, scene.modules[1].params.detune], ['triangle', 1, 50]);
-  assert.deepEqual([scene.modules[2].params.wave2, scene.modules[2].params.mix, scene.modules[2].params.detune], [undefined, 1, 50]);
-  assert.deepEqual([scene.modules[3].params.wave2, scene.modules[3].params.mix, scene.modules[3].params.detune], [undefined, undefined, undefined]);
-  assert.deepEqual([scene.modules[4].params.mix, scene.modules[4].params.detune], [0, 13]);
+  assert.deepEqual(scene.modules[0].params.oscs, [
+    { wave: 'sine', level: 0.5, octave: 0, detune: 0 },
+    { wave: 'square', level: 1, octave: -1, detune: -12 },
+    { wave: 'square', level: 1, octave: 2, detune: 50 },
+  ]);
+  assert.deepEqual(scene.modules[1].params.oscs, [
+    { wave: 'sine', level: 1, octave: 0, detune: 0 },
+    { wave: 'sawtooth', level: 0, octave: 0, detune: 7 },
+    { wave: 'square', level: 0, octave: -1, detune: 0 },
+  ]);
 });
 
-test('validateScene drops osc 2 keys on a rhythmic module and takes a scene without them as it is', () => {
+test('validateScene turns the older wave, wave2, mix and detune into oscillators', () => {
   const { scene } = validateScene({
     version: 1,
     effects: [],
-    modules: [oscModule('rhythmic', { bpm: 100, wave2: 'square', mix: 0.5, detune: 5 }), oscModule('melodic', { bpm: 100 }), oscModule('drone', {})],
+    modules: [oscModule('melodic', { wave: 'sine', wave2: 'square', mix: 0.4, detune: -12 }), oscModule('drone', { wave2: 'evil', mix: 9, detune: 1e9 })],
   });
-  for (const k of ['wave2', 'mix', 'detune']) assert.ok(!(k in scene.modules[0].params), k);
-  for (const i of [1, 2]) for (const k of ['wave2', 'mix', 'detune']) assert.ok(!(k in scene.modules[i].params), `old scene module ${i} ${k}`);
+  assert.deepEqual(scene.modules[0].params.oscs.map((o) => [o.wave, o.level, o.detune]), [['sine', 0.6, 0], ['square', 0.4, -12], ['square', 0, 0]]);
+  assert.deepEqual(scene.modules[1].params.oscs.map((o) => [o.wave, o.level, o.detune]), [['sine', 0, 0], ['sawtooth', 1, 50], ['square', 0, 0]]);
+});
+
+test('validateScene drops oscillator keys on a rhythmic module and takes a scene without them as it is', () => {
+  const { scene } = validateScene({
+    version: 1,
+    effects: [],
+    modules: [oscModule('rhythmic', { bpm: 100, wave2: 'square', mix: 0.5, detune: 5, oscs: [] }), oscModule('melodic', { bpm: 100 }), oscModule('drone', {})],
+  });
+  for (const i of [0, 1, 2]) for (const k of ['wave', 'wave2', 'mix', 'detune', 'oscs']) assert.ok(!(k in scene.modules[i].params), `module ${i} ${k}`);
 });
 
 const hostOf = (modules) => ({ ids: () => modules.map((m) => m.id), isRunning: () => false, setRunning() {} });

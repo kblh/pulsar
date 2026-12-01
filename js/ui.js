@@ -150,15 +150,30 @@ function pitchRows(m, { withNotes, withOctaves = true, melodic = false }) {
   return rows;
 }
 
+/** The three oscillators (wave, level, octave, detune each) of the synth, the melodic module and the drone. */
 function oscGroup(m) {
-  const set = (k) => (v) => m.setParam(k, v);
-  return group('oscillators',
-    field('osc', seg(waveOptions, m.params.wave, 'osc', set('wave'))),
-    field('osc 2', seg(waveOptions, m.params.wave2, 'osc 2', set('wave2'))),
-    knobs(
-      paramKnob('mix', m, 'mix', { min: 0, max: 1, step: 0.05, format: pct, defaultValue: 0.5 }),
-      paramKnob('detune', m, 'detune', { min: -50, max: 50, step: 1, format: formatCents, defaultValue: 0 }),
-    ));
+  const oscRow = (i) => {
+    const o = () => m.params.oscs[i];
+    const set = (key) => (v) => m.setParam(`osc:${i}`, { [key]: v });
+    const knob = (label, key, opts) => {
+      const k = createKnob({
+        ...opts, label, ariaLabel: `osc ${i + 1} ${label}`, value: o()[key],
+        onInput: (v) => {
+          set(key)(v);
+          k.set(o()[key]);
+        },
+      });
+      return k.node;
+    };
+    return field(`osc ${i + 1}`, el('div', { className: 'osc-row' },
+      seg(waveOptions, o().wave, `osc ${i + 1} wave`, set('wave')),
+      knobs(
+        knob('level', 'level', { min: 0, max: 1, step: 0.05, format: pct, defaultValue: i === 0 ? 1 : 0 }),
+        knob('octave', 'octave', { min: -2, max: 2, step: 1, format: (v) => (v > 0 ? `+${v}` : String(v)), defaultValue: 0 }),
+        knob('detune', 'detune', { min: -50, max: 50, step: 1, format: formatCents, defaultValue: 0 }),
+      )));
+  };
+  return group('oscillators', ...[0, 1, 2].map(oscRow));
 }
 
 const NOTE_VIEW_KEY = 'pulsar.noteView';
@@ -371,27 +386,6 @@ function synthControls(m, live) {
     onSlide: (from, to) => m.slide(from, to),
   });
   live.push({ update: () => { pads.setLabels(); if (!m.running) pads.releaseAll(); } });
-  const oscRow = (i) => {
-    const o = () => m.params.oscs[i];
-    const set = (key) => (v) => m.setParam(`osc:${i}`, { [key]: v });
-    const knob = (label, key, opts) => {
-      const k = createKnob({
-        ...opts, label, ariaLabel: `osc ${i + 1} ${label}`, value: o()[key],
-        onInput: (v) => {
-          set(key)(v);
-          k.set(o()[key]);
-        },
-      });
-      return k.node;
-    };
-    return field(`osc ${i + 1}`, el('div', { className: 'osc-row' },
-      seg(waveOptions, o().wave, `osc ${i + 1} wave`, set('wave')),
-      knobs(
-        knob('level', 'level', { min: 0, max: 1, step: 0.05, format: pct, defaultValue: i === 0 ? 1 : 0 }),
-        knob('octave', 'octave', { min: -2, max: 2, step: 1, format: (v) => (v > 0 ? `+${v}` : String(v)), defaultValue: 0 }),
-        knob('detune', 'detune', { min: -50, max: 50, step: 1, format: formatCents, defaultValue: 0 }),
-      )));
-  };
   const envelope = createEnvelopeEditor({
     env: m.params.env,
     onChange: (partial) => {
@@ -412,7 +406,7 @@ function synthControls(m, live) {
         paramKnob('octave', m, 'octave', { min: -2, max: 2, step: 1, format: (v) => (v > 0 ? `+${v}` : String(v)), defaultValue: 0 }),
         paramKnob('portamento', m, 'glide', { min: 0, max: 0.15, step: 0.005, format: (v) => (v === 0 ? 'off' : `${Math.round(v * 1000)} ms`), defaultValue: 0 }),
       ), { className: 'knobs play-octave' })),
-    group('oscillators', ...[0, 1, 2].map(oscRow)),
+    oscGroup(m),
     group('envelope', envelope.node),
     group('scale', ...pitch),
   ];

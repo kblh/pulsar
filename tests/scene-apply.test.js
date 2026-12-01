@@ -173,24 +173,25 @@ test('applyScene skips a bitcrusher the engine cannot build and still builds the
   assert.equal(e.modules.length, 1);
 });
 
-test('applyScene sets wave 2, mix and detune on the modules it builds', () => {
+test('applyScene sets the oscillators on the modules it builds', () => {
   const e = fakeEngine();
-  applyScene(e, scene([mod('melodic', { params: { mix: 0.4, wave2: 'square', detune: -12 } }), mod('drone', { params: { mix: 1, wave2: 'triangle', detune: 50 } }), mod('rhythmic')]), fakeUi(e));
+  const oscs = [{ wave: 'sine', level: 0.5, octave: 0, detune: 0 }, { wave: 'square', level: 1, octave: -1, detune: -12 }, { wave: 'sawtooth', level: 0, octave: 2, detune: 50 }];
+  applyScene(e, scene([mod('melodic', { params: { oscs } }), mod('drone', { params: { oscs } }), mod('rhythmic')]), fakeUi(e));
   const [melodic, drone, rhythmic] = e.modules;
-  assert.deepEqual([melodic.params.mix, melodic.params.wave2, melodic.params.detune], [0.4, 'square', -12]);
-  assert.deepEqual([drone.params.mix, drone.params.wave2, drone.params.detune], [1, 'triangle', 50]);
-  assert.ok(!('mix' in rhythmic.params));
+  assert.deepEqual(melodic.params.oscs, oscs);
+  assert.deepEqual(drone.params.oscs, oscs);
+  assert.ok(!('oscs' in rhythmic.params));
 });
 
-test('a serialized melodic and drone module round-trips its osc 2 settings through validation', () => {
+test('a serialized melodic and drone module round-trips its oscillators through validation', () => {
   const m = createMelodicModule();
-  m.setParam('mix', 0.35); m.setParam('wave2', 'triangle'); m.setParam('detune', 9);
+  m.setParam('osc:1', { wave: 'triangle', level: 0.35, detune: 9, octave: 1 });
   const d = createDroneModule();
-  d.setParam('mix', 0.6); d.setParam('wave2', 'square'); d.setParam('detune', -20);
+  d.setParam('osc:2', { level: 0.6, detune: -20 });
   for (const x of [m, d]) { x.sends = Array.from({ length: 5 }, (_, i) => i).map(() => ({ fx: null, level: 0.3 })); x.volume = 1; x.pan = 0; }
   const back = validateScene(JSON.parse(JSON.stringify(serializeScene({ modules: [m, d], effects: [] })))).scene;
-  assert.deepEqual([back.modules[0].params.mix, back.modules[0].params.wave2, back.modules[0].params.detune], [0.35, 'triangle', 9]);
-  assert.deepEqual([back.modules[1].params.mix, back.modules[1].params.wave2, back.modules[1].params.detune], [0.6, 'square', -20]);
+  assert.deepEqual(back.modules[0].params.oscs, m.params.oscs);
+  assert.deepEqual(back.modules[1].params.oscs, d.params.oscs);
 });
 
 test('applyScene builds the sequence after the modules, with the ids of the modules it built', () => {
@@ -236,7 +237,7 @@ test('addModuleFromData builds one module from cleaned data: params, name, volum
   assert.equal(e.modules.length, 1);
   assert.equal(e.modules[0], m);
   assert.deepEqual([m.type, m.name, m.volume, m.pan, m.running], ['drone', 'pad', 0.4, -0.5, false]);
-  assert.deepEqual([m.params.rate, m.params.mix], [7, 0.5]);
+  assert.deepEqual([m.params.rate, m.params.oscs[1].level], [7, 0.5]);
   assert.deepEqual(m.sends.map((x) => [x.fx, x.level]), [['fx1', 0.8], [null, 0.2], [null, 0.1], [null, 0.3], [null, 0.3]]);
   const plain = addModuleFromData(fakeEngine(), cleanModule({ type: 'melodic' }));
   assert.deepEqual(plain.sends.map((x) => x.fx), [null, null, null, null, null], 'without effects every send stays empty');

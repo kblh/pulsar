@@ -30,13 +30,7 @@ export function waveGain(wave) {
   return typeof wave === 'string' && Object.hasOwn(WAVE_GAIN, wave) ? WAVE_GAIN[wave] : 1;
 }
 
-/** The levels of oscillator A and B for a mix of 0..1: a linear crossfade that adds up to 1. */
-export function oscMix(mix) {
-  const m = finite(mix) ? Math.min(1, Math.max(0, Number(mix))) : 0;
-  return { a: 1 - m, b: m };
-}
-
-/** Detune of the second oscillator in cents, a whole number within +-50; unusable input means none. */
+/** Detune of an oscillator in cents, a whole number within +-50; unusable input means none. */
 function detuneOf(detune) {
   return finite(detune) ? Math.min(50, Math.max(-50, Math.round(Number(detune)))) : 0;
 }
@@ -45,46 +39,43 @@ function disconnectOnEnd(source, ...nodes) {
   source.onended = () => nodes.forEach((n) => n.disconnect());
 }
 
-export function playNote(ctx, dest, { freq, time, duration, wave, env = DEFAULT_ENV, wave2, mix = 0, detune = 0 }) {
+/** The three-oscillator sound of the melodic module and the drone, and of the live synth: `{ wave, level, octave, detune }` each. */
+const activeOscs = (oscs) => (Array.isArray(oscs) ? oscs.filter((o) => o && o.level > 0) : []);
+/** The gain of an oscillator: its share of the levels (the sum stays 1, more oscillators are not louder) times its wave's gain. */
+const oscGain = (o, total) => (o.level / total) * waveGain(o.wave);
+const levelsTotal = (oscs) => oscs.reduce((sum, o) => sum + o.level, 0) || 1;
+const octaveFactor = (o) => Math.pow(2, o.octave ?? 0);
+
+/** One note of the melodic module: the oscillators (a level of 0 is off) through one ADSR envelope. */
+export function playNote(ctx, dest, { freq, time, duration, oscs, env = DEFAULT_ENV }) {
   const { a, d, s, r } = env;
-  const osc = ctx.createOscillator();
+  const active = activeOscs(oscs);
+  const total = levelsTotal(active);
   const gain = ctx.createGain();
-  osc.type = wave;
-  osc.frequency.value = freq;
   const end = time + Math.max(duration, a + d);
+  const peak = 0.6;
   gain.gain.setValueAtTime(0.0001, time);
-  const two = oscMix(mix).b > 0;
-  const peak = two ? 0.6 : 0.6 * waveGain(wave); // with two oscillators each carries its own wave's gain in its level
   gain.gain.linearRampToValueAtTime(peak, time + a);
   gain.gain.linearRampToValueAtTime(Math.max(0.0001, peak * s), time + a + d);
   gain.gain.setValueAtTime(Math.max(0.0001, peak * s), end);
   gain.gain.linearRampToValueAtTime(0.0001, end + r);
-  const { a: levelA, b: levelB } = oscMix(mix);
-  if (levelB <= 0) {
-    osc.connect(gain).connect(dest);
+  gain.connect(dest);
+  const nodes = [gain];
+  active.forEach((o) => {
+    const osc = ctx.createOscillator();
+    const level = ctx.createGain();
+    osc.type = o.wave;
+    osc.frequency.value = freq * octaveFactor(o);
+    osc.detune.value = detuneOf(o.detune);
+    level.gain.value = oscGain(o, total);
+    osc.connect(level).connect(gain);
     osc.start(time);
     osc.stop(end + r + 0.02);
-    disconnectOnEnd(osc, osc, gain);
-    return;
-  }
-  // A second oscillator: each one through its own level into the shared envelope.
-  const oscB = ctx.createOscillator();
-  oscB.type = typeof wave2 === 'string' ? wave2 : wave;
-  oscB.frequency.value = freq;
-  oscB.detune.value = detuneOf(detune);
-  const gainA = ctx.createGain();
-  gainA.gain.value = levelA * waveGain(wave);
-  const gainB = ctx.createGain();
-  gainB.gain.value = levelB * waveGain(oscB.type);
-  osc.connect(gainA).connect(gain);
-  oscB.connect(gainB).connect(gain);
-  gain.connect(dest);
-  for (const o of [osc, oscB]) {
-    o.start(time);
-    o.stop(end + r + 0.02);
-  }
-  disconnectOnEnd(osc, osc, gainA, gain);
-  disconnectOnEnd(oscB, oscB, gainB);
+    nodes.push(osc, level);
+  });
+  const sources = nodes.filter((n) => n.frequency);
+  if (sources.length) sources[0].onended = () => nodes.forEach((n) => n.disconnect());
+  else gain.disconnect();
 }
 
 /** The sounds of each drum; the first of each is the original one, a saved module without a choice keeps it. */
@@ -163,112 +154,77 @@ export function playDrum(ctx, dest, { kind, sound = 0, time }) {
 }
 
 /**
- * A sustained oscillator whose level only ever changes by exponential ramps
- * (setTargetAtTime) — never a jump. Starts silent and fades in.
+ * A sustained voice of up to three oscillators (those with a level of 0 are left out) whose level only ever changes by
+ * exponential ramps (setTargetAtTime) — never a jump. Starts silent and fades in. Which oscillators sound, their wave and octave
+ * are fixed per voice (the module crossfades to a new voice for those); `setOscs` moves the levels and detune of the ones it has.
  */
-export function createDroneVoice(ctx, dest, { freq, wave, peak, fade, wave2, mix = 0, detune = 0 }) {
-  const osc = ctx.createOscillator();
+export function createDroneVoice(ctx, dest, { freq, oscs, peak, fade }) {
   const gain = ctx.createGain();
-  osc.type = wave;
-  osc.frequency.value = freq;
   gain.gain.value = 0;
-  let levelA = null; // a level stage in front of A, only for a voice that was built with a second oscillator
-  let trim = null; // for a voice that already sounds: a copy of A with a negative gain that brings A down to its share
-  let oscB = null;
-  let gainB = null;
-  let targetB = 0; // where B's level is heading: a wave change is silent only while B is muted
-  let released = false;
-  const own = waveGain(wave); // the voice as a whole is scaled by A's wave; B is scaled by how it differs from A
-  const bScale = () => waveGain(oscB?.type) / own;
-
-  function makeSecond(start, w2, dt, level) {
-    oscB = ctx.createOscillator();
-    oscB.type = typeof w2 === 'string' ? w2 : wave;
-    oscB.frequency.value = freq;
-    oscB.detune.value = detuneOf(dt);
-    gainB = ctx.createGain();
-    gainB.gain.value = level * bScale();
-    targetB = level;
-    oscB.connect(gainB).connect(gain);
-    oscB.start(start);
-  }
-
   const t = ctx.currentTime;
-  const first = oscMix(mix);
-  if (first.b > 0) {
-    levelA = ctx.createGain();
-    levelA.gain.value = first.a;
-    osc.connect(levelA).connect(gain);
-  } else {
-    osc.connect(gain);
-  }
+  const total = levelsTotal(oscs);
+  const sources = oscs.flatMap((o, index) => (o.level > 0 ? [o] : []).map(() => {
+    const osc = ctx.createOscillator();
+    const level = ctx.createGain();
+    osc.type = o.wave;
+    osc.frequency.value = freq * octaveFactor(o);
+    osc.detune.value = detuneOf(o.detune);
+    level.gain.value = oscGain(o, total);
+    osc.connect(level).connect(gain);
+    osc.start(t);
+    return { osc, level, index };
+  }));
   gain.connect(dest);
-  gain.gain.setTargetAtTime(peak * own, t, fade / 4);
-  osc.start(t);
-  if (first.b > 0) makeSecond(t, wave2, detune, first.b);
-
-  /** Where a second oscillator started `now` is in phase with A, which has run since `t`: a whole number of cycles later. */
-  const alignedStart = (now) => (freq > 0 ? t + Math.ceil(Math.max(0, now - t) * freq - 1e-6) / freq : now);
-
-  const freeA = () => {
-    osc.disconnect();
+  gain.gain.setTargetAtTime(peak, t, fade / 4);
+  let released = false;
+  const free = () => {
     gain.disconnect();
-    levelA?.disconnect();
-    trim?.disconnect();
+    for (const { osc, level } of sources) {
+      osc.disconnect();
+      level.disconnect();
+    }
   };
-  const freeB = () => {
-    oscB?.disconnect();
-    gainB?.disconnect();
+  const stopAll = (when) => {
+    sources.forEach(({ osc }, i) => {
+      if (i === 0) osc.onended = free;
+      osc.stop(when);
+    });
   };
   return {
     setPeak(p) {
-      gain.gain.setTargetAtTime(p * own, ctx.currentTime, fade / 4);
+      gain.gain.setTargetAtTime(p, ctx.currentTime, fade / 4);
     },
-    /** Moves the balance and detune of a voice (also one that is fading out); a sounding voice built without a second oscillator gets one. */
-    setMix({ mix: m, detune: dt, wave2: w2 }) {
+    /** Moves the levels and detune of the voice (also one that is fading out). */
+    setOscs(next) {
       const now = ctx.currentTime;
-      const { a, b } = oscMix(m);
-      if (!oscB) {
-        if (released || b <= 0) return; // a fading voice never gets a new oscillator
-        // Nothing is disconnected: A keeps feeding the voice and a trim path takes its level down (a gain of -b on top of 1).
-        trim = ctx.createGain();
-        trim.gain.value = 0;
-        osc.connect(trim).connect(gain);
-        makeSecond(alignedStart(now), w2, dt, 0);
-      } else if (typeof w2 === 'string' && oscB.type !== w2 && targetB <= 0) {
-        oscB.type = w2; // B is muted, so changing its wave cannot click
-      }
-      targetB = b;
-      if (levelA) levelA.gain.setTargetAtTime(a, now, MIX_RAMP);
-      else trim.gain.setTargetAtTime(0 - b, now, MIX_RAMP); // A * (1 + -b) = A * a, exactly
-      gainB.gain.setTargetAtTime(b * bScale(), now, MIX_RAMP);
-      oscB.detune.setTargetAtTime(detuneOf(dt), now, MIX_RAMP);
+      const sum = levelsTotal(next);
+      sources.forEach(({ osc, level, index }) => {
+        const o = next[index];
+        if (!o) return;
+        level.gain.setTargetAtTime(oscGain({ ...o, wave: osc.type }, sum), now, MIX_RAMP);
+        osc.detune.setTargetAtTime(detuneOf(o.detune), now, MIX_RAMP);
+      });
     },
     /** Stops immediately; only for voices that are already silent. */
     kill() {
       if (released) return;
       released = true;
-      osc.onended = freeA;
-      osc.stop(ctx.currentTime);
-      if (oscB) {
-        oscB.onended = freeB;
-        oscB.stop(ctx.currentTime);
-      }
+      stopAll(ctx.currentTime);
     },
     release(f, onDone) {
       if (released) return;
       released = true;
       const now = ctx.currentTime;
       gain.gain.setTargetAtTime(0, now, f / 4);
-      osc.onended = () => {
-        freeA();
-        onDone?.();
-      };
-      osc.stop(now + f * 2);
-      if (oscB) {
-        oscB.onended = freeB;
-        oscB.stop(now + f * 2);
-      }
+      sources.forEach(({ osc }, i) => {
+        if (i === 0) {
+          osc.onended = () => {
+            free();
+            onDone?.();
+          };
+        }
+        osc.stop(now + f * 2);
+      });
     },
   };
 }

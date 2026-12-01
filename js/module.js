@@ -42,7 +42,23 @@ export function cleanOsc(raw, base = OSC_DEFAULTS[0]) {
   };
 }
 /** The three oscillators of the live synth; missing ones come from the defaults. */
-export const cleanOscs = (raw) => OSC_DEFAULTS.map((d, i) => cleanOsc(Array.isArray(raw) ? raw[i] : undefined, d));
+export const cleanOscs = (raw, defaults = OSC_DEFAULTS) => defaults.map((d, i) => cleanOsc(Array.isArray(raw) ? raw[i] : undefined, d));
+
+/**
+ * The three oscillators of a melodic module or a drone: the first sounds alone at first (so a module sounds as it always did),
+ * the others wait at level 0. An older module (or scene) has `wave`, `wave2`, `mix` and `detune` instead: those become the first
+ * two oscillators.
+ */
+export function moduleOscs(overrides, defaultWave) {
+  const base = [{ ...OSC_DEFAULTS[0], wave: defaultWave }, { ...OSC_DEFAULTS[1], level: 0 }, { ...OSC_DEFAULTS[2], level: 0 }];
+  if (Array.isArray(overrides.oscs)) return cleanOscs(overrides.oscs, base);
+  const first = WAVES.includes(overrides.wave) ? overrides.wave : defaultWave;
+  const mix = finiteNum(overrides.mix) ? clamp(Number(overrides.mix), 0, 1) : 0;
+  return cleanOscs([
+    { wave: first, level: 1 - mix },
+    { wave: overrides.wave2, level: mix, detune: overrides.detune },
+  ], base);
+}
 const evolved = (pattern) => ({ current: pattern, base: [...pattern] });
 
 const LIMITS = {
@@ -57,23 +73,6 @@ const LIMITS = {
 };
 
 
-/** The second oscillator's parameters; unusable values leave `params` as they are. */
-function applyOscParam(params, key, value) {
-  if (key === 'wave2') {
-    if (WAVES.includes(value)) params.wave2 = value;
-  } else if (key === 'mix') {
-    if (finiteNum(value)) params.mix = clamp(Number(value), 0, 1);
-  } else if (key === 'detune') {
-    if (finiteNum(value)) params.detune = clamp(Math.round(Number(value)), -50, 50);
-  }
-}
-
-/** Gives a module the osc 2 parameters at their defaults and cleans any that were passed in as overrides. */
-function withOscParams(params, overrides) {
-  const out = { ...params, wave2: 'sawtooth', mix: 0, detune: 0 };
-  for (const k of ['wave2', 'mix', 'detune']) if (k in overrides) applyOscParam(out, k, overrides[k]);
-  return out;
-}
 
 /** A melodic pitch config: one octave of the scale, moved by `octave` (the pool repeats it upward, see `melodicPool`). */
 function cleanMelodicConfig(c) {
@@ -91,9 +90,7 @@ function refreshPool(m) {
 }
 
 function applyParam(m, key, value) {
-  if (key === 'wave2' || key === 'mix' || key === 'detune') {
-    if (key in m.params) applyOscParam(m.params, key, value); // the rhythmic module has none
-  } else if (key in LIMITS) {
+  if (key in LIMITS) {
     const n = Number(value);
     if (!Number.isFinite(n)) return;
     const [lo, hi, float] = LIMITS[key];
@@ -123,9 +120,11 @@ function applyParam(m, key, value) {
     if (DRUMS.includes(v)) m.params.mute[v] = value === true;
   } else if (key.startsWith('osc:')) {
     const i = Number(key.slice(4));
-    if (Array.isArray(m.params.oscs) && Number.isInteger(i) && i >= 0 && i < OSC_COUNT) {
+    if (Array.isArray(m.params.oscs) && Number.isInteger(i) && i >= 0 && i < OSC_COUNT) { // the rhythmic module has none
       m.params.oscs = m.params.oscs.map((o, k) => (k === i ? cleanOsc(value, o) : o));
     }
+  } else if (key === 'oscs') {
+    if (Array.isArray(m.params.oscs)) m.params.oscs = cleanOscs(value, m.params.oscs);
   } else if (key === 'rhythm') {
     m.params.rhythm = value;
     m.state.rhythm = evolved(parsePattern(value));
@@ -195,7 +194,6 @@ function makeModule(type, params, state, pool, onStep) {
 
 export function createMelodicModule(overrides = {}) {
   const params = {
-    wave: 'triangle',
     env: { ...DEFAULT_ENV },
     bpm: 90 + Math.floor(Math.random() * 51),
     pitchConfig: { mode: 'scale', root: 'C', scale: 'pentatonicMinor' },
@@ -208,7 +206,8 @@ export function createMelodicModule(overrides = {}) {
     evolution: 'drift',
     ...overrides,
   };
-  Object.assign(params, withOscParams(params, overrides));
+  delete params.wave; delete params.wave2; delete params.mix; delete params.detune; // folded into the oscillators
+  params.oscs = moduleOscs(overrides, 'triangle');
   params.pitchConfig = cleanMelodicConfig(params.pitchConfig);
   const ro = Math.round(Number(params.randOctaves));
   params.randOctaves = Number.isFinite(ro) ? clamp(ro, 0, RAND_OCTAVES_MAX) : 0;
@@ -225,10 +224,7 @@ export function createMelodicModule(overrides = {}) {
       freq: midiToFreq(mod.pool[idx]),
       time,
       duration: stepDuration(mod.bpm) * 0.9,
-      wave: mod.params.wave,
-      wave2: mod.params.wave2,
-      mix: mod.params.mix,
-      detune: mod.params.detune,
+      oscs: mod.params.oscs,
       env: mod.params.env,
     });
   });
@@ -382,7 +378,6 @@ const DRONE_OUT_LEVEL = 0.25;
 
 export function createDroneModule(overrides = {}) {
   const params = {
-    wave: 'sine',
     rootNote: 'C2',
     pitchConfig: { mode: 'scale', root: 'C', scale: 'pentatonicMinor', octaves: 2 },
     maxExtra: 2,
@@ -390,7 +385,8 @@ export function createDroneModule(overrides = {}) {
     fade: 4,
     ...overrides,
   };
-  Object.assign(params, withOscParams(params, overrides));
+  delete params.wave; delete params.wave2; delete params.mix; delete params.detune; // folded into the oscillators
+  params.oscs = moduleOscs(overrides, 'sine');
   params.fade = clampFade(params.fade);
   const extra = Number(params.maxExtra);
   params.maxExtra = Number.isFinite(extra) ? clamp(Math.round(extra), 0, MAX_EXTRA_LIMIT) : 2;
@@ -427,10 +423,7 @@ export function createDroneModule(overrides = {}) {
   const spawn = (midi, peak) => {
     const voice = createDroneVoice(env.ctx, env.dest, {
       freq: midiToFreq(midi),
-      wave: params.wave,
-      wave2: params.wave2,
-      mix: params.mix,
-      detune: params.detune,
+      oscs: params.oscs,
       peak,
       fade: params.fade,
     });
@@ -542,16 +535,20 @@ export function createDroneModule(overrides = {}) {
   };
 
   m.setParam = (key, value) => {
-    if (key === 'wave') {
-      params.wave = value;
+    if (key === 'oscs') { // a whole set at once (a scene being loaded)
+      params.oscs = cleanOscs(value, params.oscs);
       respawnVoices();
-    } else if (key === 'wave2') {
-      const before = params.wave2;
-      applyOscParam(params, 'wave2', value);
-      if (params.mix > 0 && params.wave2 !== before) respawnVoices(); // at mix 0 it only waits for the second oscillator
-    } else if (key === 'mix' || key === 'detune') {
-      applyOscParam(params, key, value);
-      for (const voice of live) voice.setMix({ mix: params.mix, detune: params.detune, wave2: params.wave2 });
+    } else if (key.startsWith('osc:')) {
+      const i = Number(key.slice(4));
+      if (!Number.isInteger(i) || i < 0 || i >= OSC_COUNT) return;
+      const before = params.oscs[i];
+      params.oscs = params.oscs.map((o, k) => (k === i ? cleanOsc(value, o) : o));
+      const now = params.oscs[i];
+      // A wave or an octave cannot change on a sounding oscillator without a jump, and one that comes in or goes out of play is built
+      // or not built with the voice: crossfade to new voices.
+      const heard = now.level > 0;
+      if ((before.level > 0) !== heard || (heard && (now.wave !== before.wave || now.octave !== before.octave))) respawnVoices();
+      else for (const voice of live) voice.setOscs(params.oscs);
     } else if (key === 'rate') {
       const n = Number(value);
       if (Number.isFinite(n)) {

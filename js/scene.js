@@ -3,8 +3,8 @@ import { clampVolume, clampPan, clampLevel } from './mix.js';
 import { SLOTS } from './sends.js';
 import { SCALES } from './scales.js';
 import { DEFAULT_ENV } from './synth.js';
-import { WAVES, ROOTS } from './options.js';
-import { createMelodicModule, createRhythmicModule, createDroneModule, createSynthModule, cleanOscs, cleanSounds, cleanRotation } from './module.js';
+import { ROOTS } from './options.js';
+import { createMelodicModule, createRhythmicModule, createDroneModule, createSynthModule, cleanOscs, moduleOscs, cleanSounds, cleanRotation } from './module.js';
 import { cleanDuration, cleanUnit, MAX_PARTS } from './sequence.js';
 import { cleanTempo, DEFAULT_TEMPO } from './timing.js';
 
@@ -110,15 +110,13 @@ function cleanModuleParams(type, p) {
   const out = {};
   if (!isObj(p)) return out;
   for (const k of NUMBER_KEYS[type]) if (isNum(p[k])) out[k] = p[k];
-  if (WAVES.includes(p.wave) && type !== 'rhythmic' && type !== 'synth') out.wave = p.wave;
   if ((p.evolution === 'drift' || p.evolution === 'walk') && type !== 'drone' && type !== 'synth') out.evolution = p.evolution;
   if (type !== 'rhythmic') {
     const pc = cleanPitchConfig(p.pitchConfig);
     if (pc) out.pitchConfig = pc;
-    // The second oscillator; a scene without these keys keeps the module's defaults (mix 0 = one oscillator).
-    if (type !== 'synth' && WAVES.includes(p.wave2)) out.wave2 = p.wave2;
-    if (type !== 'synth' && isNum(p.mix)) out.mix = clamp(p.mix, 0, 1);
-    if (type !== 'synth' && isNum(p.detune)) out.detune = clamp(Math.round(p.detune), -50, 50);
+    // A melodic module or a drone has the three oscillators (an older scene: `wave`, `wave2`, `mix`, `detune`); a scene without any
+    // of those keeps the module's defaults.
+    if (type !== 'synth' && ['oscs', 'wave', 'wave2', 'mix', 'detune'].some((k) => k in p)) out.oscs = moduleOscs(p, type === 'drone' ? 'sine' : 'triangle');
   }
   if (type === 'synth') {
     if (Array.isArray(p.oscs)) out.oscs = cleanOscs(p.oscs);
