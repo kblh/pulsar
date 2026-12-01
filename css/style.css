@@ -38,7 +38,8 @@ header.bar::after {
 header.bar button { min-height: 44px; min-width: 44px; color: var(--accent); }
 .bar-actions { display: flex; margin-left: auto; }
 .brand { text-transform: uppercase; letter-spacing: 0.18em; }
-.prompt { color: var(--dim); }
+.brand { display: inline-flex; align-items: center; gap: 0.6em; }
+.logo { width: 28px; height: 28px; border-radius: 6px; }
 .scene-title { color: var(--dim); text-transform: none; letter-spacing: 0.04em; overflow-wrap: anywhere; }
 .cursor { animation: blink 1s steps(1) infinite; }
 @keyframes blink { 50% { opacity: 0; } }
