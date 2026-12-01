@@ -47,15 +47,15 @@ const levelsTotal = (oscs) => oscs.reduce((sum, o) => sum + o.level, 0) || 1;
 const octaveFactor = (o) => Math.pow(2, o.octave ?? 0);
 
 /** One note of the melodic module: the oscillators (a level of 0 is off) through one ADSR envelope. */
-export function playNote(ctx, dest, { freq, time, duration, oscs, env = DEFAULT_ENV }) {
+export function playNote(ctx, dest, { freq, time, duration, oscs, env = DEFAULT_ENV, velocity = 1 }) {
   const { a, d, s, r } = env;
   const active = activeOscs(oscs);
   const total = levelsTotal(active);
   const gain = ctx.createGain();
   const end = time + Math.max(duration, a + d);
-  const peak = 0.6;
+  const peak = 0.6 * Math.min(1, Math.max(0, velocity));
   gain.gain.setValueAtTime(0.0001, time);
-  gain.gain.linearRampToValueAtTime(peak, time + a);
+  gain.gain.linearRampToValueAtTime(Math.max(0.0001, peak), time + a);
   gain.gain.linearRampToValueAtTime(Math.max(0.0001, peak * s), time + a + d);
   gain.gain.setValueAtTime(Math.max(0.0001, peak * s), end);
   gain.gain.linearRampToValueAtTime(0.0001, end + r);

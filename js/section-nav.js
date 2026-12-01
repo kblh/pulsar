@@ -2,7 +2,7 @@ import { iconButton } from './icons.js';
 
 /** The icon of each section (a titled `.group`) in a module's detail; an unknown title gets the list icon. */
 export const SECTION_ICONS = {
-  play: 'touch', oscillators: 'osc', envelope: 'envelope', scale: 'scale', sends: 'sends', timing: 'clock', rhythm: 'rhythm',
+  play: 'touch', oscillators: 'osc', envelope: 'envelope', scale: 'scale', notes: 'scale', sends: 'sends', timing: 'clock', rhythm: 'rhythm',
   randomize: 'dice', pitch: 'scale', evolution: 'evolve', pattern: 'rhythm', 'steps and rotation': 'rhythm', sounds: 'sound',
   rhythms: 'rhythm', 'pattern view': 'list',
 };

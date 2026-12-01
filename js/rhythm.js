@@ -78,10 +78,13 @@ function flipHit(p, anchor, rng) {
  * pattern started with (carried through the returned state) so `walk` cannot decay
  * into random half-full noise.
  */
-export function mutateRhythm({ current, base, anchor }, { level, mode, density }, rng) {
+export function mutateRhythm({ current, base, anchor }, { level, mode, density, densityMod = 1 }, rng) {
   // `density` (1-10), when given, replaces the starting density as the target: about that share of the steps sounds (10 = 3/4 of them),
   // the count only oscillates around it.
-  const anchored = density > 0 ? Math.max(1, Math.round((density / 10) * 0.75 * current.length)) : (anchor ?? hitCount(base));
+  const target = density > 0 ? Math.max(1, Math.round((density / 10) * 0.75 * current.length)) : (anchor ?? hitCount(base));
+  // `densityMod` (1-10) is how far the target itself wanders from one mutation to the next: 1 = it stays, 10 = up to about 6 steps either way.
+  const spread = density > 0 ? ((Math.min(10, Math.max(1, densityMod)) - 1) / 9) * 6 : 0;
+  const anchored = density > 0 ? Math.min(current.length, Math.max(1, target + Math.round((rng() * 2 - 1) * spread))) : target;
   if (anchored === 0) return { current: [...current], base: [...base], anchor: 0 }; // cleared by the user: stays empty
   const next = [...current];
   for (let n = mutationAmount(level); n > 0; n--) {
@@ -101,7 +104,7 @@ export function mutateRhythm({ current, base, anchor }, { level, mode, density }
   return {
     current: next,
     base: mode === 'walk' ? [...next] : [...base],
-    anchor: density > 0 ? (anchor ?? hitCount(base)) : anchored,
+    anchor: density > 0 ? (anchor ?? hitCount(base)) : target,
   };
 }
 

@@ -134,7 +134,7 @@ function pitchRows(m, { withNotes, withOctaves = true, melodic = false }) {
     field(melodic ? 'scale' : 'pitch', mode.node),
     field(melodic ? 'root and scale' : 'root and scale', el('div', { className: 'pair' }, rootSelect, scaleSelect)),
     ...(withOctaves ? [knobs(octaves.node)] : []),
-    ...(melodic ? [knobs(octave.node)] : []),
+    ...(melodic ? [knobs(octave.node, paramKnob('density', m, 'density', { min: 1, max: 10, step: 1, defaultValue: 4 }))] : []),
     ...(withNotes ? [field('notes', text(c.notes ?? 'C4 E4 G4 A4', setCfg('notes')))] : []),
   ];
   let shown = c.mode;
@@ -243,14 +243,15 @@ function melodicControls(m, live) {
       bpmKnob(m),
       paramKnob('swing', m, 'swing', { min: 0, max: 1, step: 0.05, format: pct, defaultValue: 0 }),
     )),
-    group('scale', ...pitch, field('notes', keyboard.node)),
+    group('notes', ...pitch, field('notes', keyboard.node)),
     group('rhythm', field('steps', rhythmGrid.node)),
     group('randomize',
       knobs(
         paramKnob('notes', m, 'randomize', { min: 0, max: 10, step: 1, defaultValue: 5 }),
         paramKnob('octaves', m, 'randOctaves', { min: 0, max: RAND_OCTAVES_MAX, step: 1, defaultValue: 0 }),
         paramKnob('rhythm', m, 'rhythmMod', { min: 0, max: 10, step: 1, defaultValue: 5 }),
-        paramKnob('density', m, 'density', { min: 1, max: 10, step: 1, defaultValue: 4 }),
+        paramKnob('density', m, 'densityMod', { min: 1, max: 10, step: 1, defaultValue: 1 }),
+        paramKnob('velocity', m, 'velocity', { min: 0, max: 3, step: 1, defaultValue: 0 }),
       ),
       field('evolution', seg(['drift', 'walk'], m.params.evolution, 'evolution', set('evolution')))),
   ];

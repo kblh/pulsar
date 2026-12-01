@@ -268,3 +268,22 @@ test('melodic: octave knob moves the pool, notes and rhythm knobs at 0 freeze th
   for (let i = 0; i < 40; i++) m.mutateBar.call(m, (m.bars = i + 1));
   assert.equal(JSON.stringify(m.state), before);
 });
+
+test('melodic: velocity re-rolls step loudness each bar, never below 40 % at level 3', async () => {
+  const { createMelodicModule } = await import('../js/module.js');
+  const m = createMelodicModule({ velocity: 3 });
+  for (let i = 0; i < 50; i++) {
+    m.mutateBar();
+    for (const v of m.state.velocities) assert.ok(v >= 0.4 && v <= 1, String(v));
+  }
+  m.setParam('velocity', 0);
+  m.mutateBar();
+  assert.ok(m.state.velocities.every((v) => v === 1));
+});
+
+test('melodic: densityMod is limited to 1..10', async () => {
+  const { createMelodicModule } = await import('../js/module.js');
+  const m = createMelodicModule();
+  m.setParam('densityMod', 99);
+  assert.equal(m.params.densityMod, 10);
+});

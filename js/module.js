@@ -68,6 +68,8 @@ const LIMITS = {
   rhythmMod: [0, 10, false],
   randOctaves: [0, RAND_OCTAVES_MAX, false],
   density: [1, 10, false],
+  densityMod: [1, 10, false],
+  velocity: [0, 3, false],
   octave: [-2, 2, false],
   glide: [0, 0.15, true],
 };
@@ -202,6 +204,8 @@ export function createMelodicModule(overrides = {}) {
     randomize: 5, // how much the notes change (0 = not at all)
     rhythmMod: 5, // how much the rhythm changes (0 = not at all)
     density: 4, // about how many steps sound after the rhythm has changed (it only oscillates around it)
+    densityMod: 1, // how far the density wanders around its target (1 = hardly at all)
+    velocity: 0, // how much the loudness of the notes varies (0 = all equal, 3 = down to 40 %)
     randOctaves: 0, // how many octaves above the base one the notes may climb to
     evolution: 'drift',
     ...overrides,
@@ -216,6 +220,7 @@ export function createMelodicModule(overrides = {}) {
   const state = {
     melody: evolved(randomMelody(16, baseSize, Math.random)),
     rhythm: evolved(parsePattern(params.rhythm)),
+    velocities: Array(16).fill(1), // the loudness of each step (1 = full), re-rolled every bar by `velocity`
   };
   const m = makeModule('melodic', params, state, pool, (mod, ctx, dest, time, step) => {
     if (!mod.state.rhythm.current[step]) return;
@@ -226,10 +231,13 @@ export function createMelodicModule(overrides = {}) {
       duration: stepDuration(mod.bpm) * 0.9,
       oscs: mod.params.oscs,
       env: mod.params.env,
+      velocity: mod.state.velocities[step] ?? 1,
     });
   });
   m.mutateBar = () => {
     const p = m.params;
+    // Each level takes up to 20 % off a note's loudness (3 = down to 40 %).
+    m.state.velocities = Array.from({ length: 16 }, () => 1 - Math.random() * 0.2 * (p.velocity > 0 ? p.velocity : 0));
     if (p.randomize > 0 && m.bars % mutationEvery(p.randomize) === 0) {
       m.state.melody = mutateMelody(m.state.melody, {
         level: p.randomize,
@@ -242,7 +250,7 @@ export function createMelodicModule(overrides = {}) {
       }, Math.random);
     }
     if (p.rhythmMod > 0 && m.bars % mutationEvery(p.rhythmMod) === 0) {
-      m.state.rhythm = mutateRhythm(m.state.rhythm, { level: p.rhythmMod, mode: p.evolution, density: p.density }, Math.random);
+      m.state.rhythm = mutateRhythm(m.state.rhythm, { level: p.rhythmMod, mode: p.evolution, density: p.density, densityMod: p.densityMod }, Math.random);
     }
   };
   return m;
