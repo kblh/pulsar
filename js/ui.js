@@ -10,6 +10,7 @@ import { WAVES, ROOTS } from './options.js';
 import { cleanName, NAME_MAX, serializeModule, addModuleFromData, MAX_MODULES, MAX_EFFECTS } from './scene.js';
 import { createSwitch } from './switch.js';
 import { mountScenes, defaultDownload } from './scenes-ui.js';
+import { serializeScene, applyScene } from './scene.js';
 import { addMenuItems, menuItem, createMenu, createStatus } from './menu.js';
 import { shouldHandleSpace } from './keys.js';
 import { ACCENTS, deriveTheme } from './theme.js';
@@ -601,7 +602,7 @@ function rhythmicControls(m, live) {
   ];
 }
 
-export function mountUi({ engine, effectsEl, modulesEl, synthsEl, sequenceEl, addBtn, addMenuEl, menuBtn, mainMenuEl, statusEl, transportEl, scenePanelEl, store, accent }) {
+export function mountUi({ engine, effectsEl, modulesEl, synthsEl, sequenceEl, addBtn, addMenuEl, menuBtn, mainMenuEl, statusEl, transportEl, scenePanelEl, store, draft = null, accent }) {
   const panels = new Map(); // module id -> { card, rows, module, toggle }
   const fxCards = new Map(); // effect id -> { card, fx, bypass, pedal }
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -1029,4 +1030,27 @@ export function mountUi({ engine, effectsEl, modulesEl, synthsEl, sequenceEl, ad
   requestAnimationFrame(frame);
 
   if (scenePanelEl && store) scenes = mountScenes({ engine, store, sceneUi, panelEl: scenePanelEl, say, titleEl: document.getElementById('scene-title') });
+
+  if (draft) keepDraft();
+
+  /** Brings back the scene from before a reload, then saves every change of the setup as the new draft. */
+  async function keepDraft() {
+    const saved = draft.load();
+    if (saved) {
+      await engine.ready; // a scene with a bitcrusher needs the worklet
+      const { skipped } = applyScene(engine, saved, sceneUi);
+      say(skipped.length ? `restored your scene, skipped: ${skipped.join(', ')}` : 'restored your scene');
+      // a page without a gesture cannot start audio: the first press does
+      const wake = () => { engine.resume().catch(() => {}); };
+      addEventListener('pointerdown', wake, { once: true, capture: true });
+      addEventListener('keydown', wake, { once: true, capture: true });
+    }
+    const snapshot = () => {
+      const empty = !engine.modules.length && !engine.effects.length;
+      draft.save(empty ? null : serializeScene({ modules: engine.modules, effects: engine.effects, stoppedByTransport: engine.stoppedByTransport, sequence: engine.sequence, tempo: engine.tempo }));
+    };
+    setInterval(snapshot, 1500);
+    addEventListener('pagehide', snapshot);
+    document.addEventListener('visibilitychange', () => { if (document.hidden) snapshot(); });
+  }
 }

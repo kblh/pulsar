@@ -1,6 +1,7 @@
 import { createEngine } from './engine.js';
 import { mountUi } from './ui.js';
 import { createSceneStore } from './scene-store.js';
+import { createDraftStore } from './draft-store.js';
 import { setupBackgroundAudio } from './background.js';
 import { loadAccent, saveAccent, applyTheme } from './theme.js';
 
@@ -28,6 +29,7 @@ mountUi({
     },
   },
   store: createSceneStore(storage),
+  draft: createDraftStore(storage),
   scenePanelEl: document.getElementById('scene-panel'),
   engine,
   effectsEl: document.getElementById('effects'),
