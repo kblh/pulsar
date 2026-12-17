@@ -1,4 +1,4 @@
-const CACHE = 'pulsar-v97';
+const CACHE = 'pulsar-v98';
 const FILES = [
   './', 'index.html', 'css/style.css', 'manifest.webmanifest',
   'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png',

@@ -14,7 +14,22 @@
 </head>
 <body>
   <header class="bar">
-    <span class="brand"><img class="logo" src="icons/icon.svg" alt="" width="28" height="28"> pulsar <span class="cursor">_</span> <span id="scene-title" class="scene-title" hidden></span></span>
+    <span class="brand"><svg class="logo" viewBox="0 0 512 512" width="28" height="28" aria-hidden="true">
+      <defs>
+        <linearGradient id="logo-jet" x1="0" y1="0" x2="0" y2="1"><stop offset="0" class="logo-jet" stop-opacity="0"/><stop offset="1" class="logo-jet" stop-opacity=".45"/></linearGradient>
+        <g id="logo-lobe">
+          <ellipse cx="190" cy="205" rx="92" ry="128" transform="rotate(32 190 205)" class="logo-dark"/>
+          <ellipse cx="200" cy="212" rx="66" ry="96" transform="rotate(32 200 212)" class="logo-mid"/>
+          <ellipse cx="212" cy="222" rx="40" ry="62" transform="rotate(32 212 222)" class="logo-light"/>
+        </g>
+      </defs>
+      <rect width="512" height="512" class="logo-bg"/>
+      <path d="M262 244 L330 70 L420 120 Z" fill="url(#logo-jet)" opacity=".7"/>
+      <path d="M262 244 L330 70 L420 120 Z" fill="url(#logo-jet)" opacity=".7" transform="rotate(180 256 256)"/>
+      <use href="#logo-lobe"/>
+      <use href="#logo-lobe" transform="rotate(180 256 256)"/>
+      <circle cx="256" cy="256" r="34" class="logo-core"/>
+    </svg> pulsar <span class="cursor">_</span> <span id="scene-title" class="scene-title" hidden></span></span>
     <span class="bar-actions">
       <button id="add-btn" class="icon-btn" type="button"></button>
       <button id="menu-btn" class="icon-btn" type="button"></button>

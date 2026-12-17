@@ -39,7 +39,14 @@ header.bar button { min-height: 44px; min-width: 44px; color: var(--accent); }
 .bar-actions { display: flex; margin-left: auto; }
 .brand { text-transform: uppercase; letter-spacing: 0.18em; }
 .brand { display: inline-flex; align-items: center; gap: 0.6em; }
-.logo { width: 28px; height: 28px; border-radius: 6px; }
+.logo { width: 28px; height: 28px; border-radius: 6px; vertical-align: middle; }
+/* the logo is drawn in tints of the theme's accent colour */
+.logo-bg { fill: var(--bg); }
+.logo-dark { fill: color-mix(in srgb, var(--accent) 38%, var(--bg)); }
+.logo-mid { fill: color-mix(in srgb, var(--accent) 68%, var(--bg)); }
+.logo-light { fill: var(--accent); }
+.logo-core { fill: color-mix(in srgb, var(--accent) 15%, white); }
+.logo-jet { stop-color: color-mix(in srgb, var(--accent) 20%, white); }
 .scene-title { color: var(--dim); text-transform: none; letter-spacing: 0.04em; overflow-wrap: anywhere; }
 .cursor { animation: blink 1s steps(1) infinite; }
 @keyframes blink { 50% { opacity: 0; } }
