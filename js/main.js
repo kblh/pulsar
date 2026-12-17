@@ -4,6 +4,7 @@ import { createSceneStore } from './scene-store.js';
 import { createDraftStore } from './draft-store.js';
 import { setupBackgroundAudio } from './background.js';
 import { loadAccent, saveAccent, applyTheme } from './theme.js';
+import { updateAppIcon } from './app-icon.js';
 
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 
@@ -15,6 +16,7 @@ try {
 const themeMeta = document.querySelector('meta[name=theme-color]');
 let accent = loadAccent(storage);
 applyTheme(document.documentElement, themeMeta, accent);
+updateAppIcon(accent);
 
 const engine = createEngine();
 setupBackgroundAudio(engine);
@@ -26,6 +28,7 @@ mountUi({
       accent = id;
       applyTheme(document.documentElement, themeMeta, id);
       saveAccent(storage, id);
+      updateAppIcon(id);
     },
   },
   store: createSceneStore(storage),
