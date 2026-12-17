@@ -60,9 +60,7 @@ header.bar button { min-height: 44px; min-width: 44px; color: var(--accent); }
 @media (max-width: 480px) {
   .cards-synth { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .cards-fx { grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: stretch; }
-  .card:not(.open) .card-head .card-volume { flex: 0 1 36%; max-width: 36%; }
   .card:not(.open) .card-title { flex: 1 1 0; }
-  .card.synth:not(.open) .card-head .card-volume, .card.effect:not(.open) .card-head .card-volume { max-width: none; }
   .card.effect:not(.open) .card-title { letter-spacing: 0; font-size: 12px; }
 }
 .card.synth:not(.open), .card.effect:not(.open) { display: flex; flex-direction: column; width: 100%; min-width: 0; }
@@ -72,7 +70,6 @@ header.bar button { min-height: 44px; min-width: 44px; color: var(--accent); }
 }
 .card.synth:not(.open) .card-head > *, .card.effect:not(.open) .card-head > * { flex: none; max-width: none; }
 .card.synth:not(.open) .card-title, .card.effect:not(.open) .card-title { white-space: normal; overflow-wrap: anywhere; }
-.card.synth:not(.open) .card-head .card-volume { width: 100%; }
 .card.effect:not(.open) .card-title { display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; }
 .card.effect:not(.open) .card-title { letter-spacing: 0; font-size: 12px; }
 .card.effect:not(.open) .card-name { text-overflow: clip; }
@@ -87,7 +84,7 @@ header.bar button { min-height: 44px; min-width: 44px; color: var(--accent); }
 /* a stopped module or a bypassed effect is plainly off: dashed grey frame, dim text and a muted play button; a running one keeps the accent */
 .card.stopped:not(.open) { border-style: dashed; border-color: var(--dim); background: var(--panel); }
 .card.stopped:not(.open)::before, .card.stopped:not(.open)::after { display: none; }
-.card.stopped:not(.open) .card-title > :not(.switch), .card.stopped:not(.open) .card-volume { opacity: 0.45; }
+.card.stopped:not(.open) .card-title > :not(.switch) { opacity: 0.45; }
 .card.stopped:not(.open) .card-title { color: var(--dim); }
 .card.module:not(.stopped):not(.open), .card.effect:not(.stopped):not(.open) { border-color: var(--accent); }
 
@@ -106,8 +103,13 @@ header.bar button { min-height: 44px; min-width: 44px; color: var(--accent); }
   flex: 1 1 8ch; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   color: var(--accent); letter-spacing: 0.04em; overflow-wrap: anywhere;
 }
-.card-head .card-volume { display: flex; align-items: center; gap: 4px; flex: 1 1 130px; max-width: 50%; min-width: 0; }
-.card-volume .hud-slider { flex: 1 1 0; }
+/* level meter: a row of round LEDs in the theme's accent colour (the lit ones follow the module's output) */
+.led-meter { display: flex; align-items: center; gap: 2px; flex: 0 1 140px; min-width: 0; }
+.led { flex: 1 1 0; min-width: 0; max-width: 8px; aspect-ratio: 1; border-radius: 50%; background: var(--line); }
+.led.on { background: var(--accent); box-shadow: 0 0 5px var(--glow); }
+.card.synth:not(.open) .led-meter { flex-basis: auto; width: 100%; }
+.card.stopped:not(.open) .led-meter { opacity: 0.6; }
+.card.open .led-meter { display: none; }
 .card-icon { display: inline-flex; vertical-align: middle; margin-right: 8px; }
 .card-icon .icon { width: 18px; height: 18px; }
 .card-name { color: inherit; letter-spacing: inherit; text-align: left; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -126,14 +128,11 @@ header.bar button { min-height: 44px; min-width: 44px; color: var(--accent); }
   position: sticky; top: 0; z-index: 1; flex-wrap: wrap; gap: 0 8px; margin: 0 calc(var(--pad-r) * -1) 8px calc(var(--pad-l) * -1);
   padding: 0 var(--pad-r) 0 var(--pad-l); background: var(--bg); border-bottom: 1px solid var(--line);
 }
-.card.open .card-head .card-volume { flex: 1 1 100%; max-width: none; order: 10; }
 /* section tabs of a module detail: on a small screen one section at a time, the icons in the sticky header, a slimmer header */
 .section-nav { display: none; }
 @media (max-width: 720px) {
   .card.open .section-nav:not([hidden]) { display: flex; justify-content: space-around; flex: 1 1 100%; order: 20; }
   .card.open .group:not(.active-tab) { display: none; }
-  .card.open .card-volume .knob-label, .card.open .card-volume .knob-value { display: none; }
-  .card.open .card-head .card-volume { min-height: 44px; }
 }
 .section-btn { flex: 1 1 0; min-height: 44px; color: var(--dim); border-bottom: 2px solid transparent; }
 .section-btn[aria-selected=true] { color: var(--accent); border-bottom-color: var(--accent); text-shadow: 0 0 8px var(--glow); }
@@ -429,7 +428,7 @@ body.tempo-on .bpm-row { opacity: 0.45; }
   button { transition: color 0.15s, text-shadow 0.15s; }
   .play[data-state=running] { animation: pulse 2.4s ease-in-out infinite; }
   .fx-controls { transition: opacity 0.2s; }
-  .card-volume, .check input { transition: filter 0.15s; }
+  .check input { transition: filter 0.15s; }
   @keyframes pulse { 50% { text-shadow: 0 0 14px var(--glow), 0 0 2px var(--accent); } }
   ::view-transition-group(card) { animation-duration: 0.28s; animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1); }
   ::view-transition-old(card), ::view-transition-new(card) { height: 100%; width: 100%; object-fit: cover; }

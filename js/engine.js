@@ -126,6 +126,8 @@ export function createEngine() {
       m.volume = clampVolume(v);
       mixes.get(m.id)?.setVolume(m.volume);
     },
+    /** Output level of a module (RMS after volume and pan), 0..1. */
+    level: (m) => mixes.get(m.id)?.level() ?? 0,
     setPan(m, v) {
       m.pan = clampPan(v);
       mixes.get(m.id)?.setPan(m.pan);

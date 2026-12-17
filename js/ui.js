@@ -9,6 +9,7 @@ import { createCircle } from './circle.js';
 import { WAVES, ROOTS } from './options.js';
 import { cleanName, NAME_MAX, serializeModule, addModuleFromData, MAX_MODULES, MAX_EFFECTS } from './scene.js';
 import { createSwitch } from './switch.js';
+import { createVuMeter } from './vu-meter.js';
 import { mountScenes, defaultDownload } from './scenes-ui.js';
 import { serializeScene, applyScene } from './scene.js';
 import { addMenuItems, menuItem, createMenu, createStatus } from './menu.js';
@@ -256,20 +257,6 @@ function melodicControls(m, live) {
       ),
       field('evolution', seg(['drift', 'walk'], m.params.evolution, 'evolution', set('evolution')))),
   ];
-}
-
-/** The pan knob for the card header: small, no label (the aria label names it), double tap centres it. */
-function panKnob(engine, m) {
-  const pan = createKnob({
-    min: -1, max: 1, step: 0.05, ariaLabel: 'pan', value: m.pan ?? 0, defaultValue: 0,
-    onInput: (v) => {
-      engine.setPan(m, v);
-      pan.set(m.pan);
-    },
-  });
-  pan.node.classList.add('knob-compact');
-  pan.node.title = 'pan';
-  return pan.node;
 }
 
 /** The panel title's name: click to edit, Enter or blur keeps it, Esc cancels, empty falls back to the type. */
@@ -740,13 +727,7 @@ export function mountUi({ engine, effectsEl, modulesEl, synthsEl, sequenceEl, ad
       label: 'export',
       onSelect: () => defaultDownload(moduleFilename(m.name), moduleToFile(serializeModule(m, engine.stoppedByTransport))),
     };
-    const volume = createSlider({
-      min: 0, max: 1, step: 0.01, ariaLabel: 'volume', value: m.volume ?? 1,
-      onInput: (v) => {
-        engine.setVolume(m, v);
-        volume.set(m.volume);
-      },
-    });
+    const vu = createVuMeter();
 
     let rows;
     if (m.type === 'drone') {
@@ -778,14 +759,14 @@ export function mountUi({ engine, effectsEl, modulesEl, synthsEl, sequenceEl, ad
       nameEditor: nameEditor(m),
       lead: toggle ? [toggle] : [],
       trail: synthOn ? [synthOn.node] : [],
-      quick: [el('span', { className: 'card-volume' }, volume.node, panKnob(engine, m))],
+      quick: [vu.node],
       actions: [actionsMenu([cloneBtn, exportBtn, remove])],
       body: [el('div', { className: 'groups' }, ...controls, ...(rows.length && !rhythmGroup ? [group('pattern view', grid)] : []))],
       detail,
     });
     createSectionNav({ scroller: card.node, head: card.node.querySelector('.card-head'), groups: [...card.node.querySelectorAll('.group')] });
     (isSynth && synthsEl ? synthsEl : modulesEl).append(card.node);
-    panels.set(m.id, { card, rows: [...rows, ...live], module: m, toggle, synthOn });
+    panels.set(m.id, { card, rows: [...rows, ...live], module: m, toggle, synthOn, vu });
   }
 
   async function add(factory) {
@@ -984,7 +965,11 @@ export function mountUi({ engine, effectsEl, modulesEl, synthsEl, sequenceEl, ad
     togglePlay();
   });
 
+  let lastFrame = performance.now();
   function frame() {
+    const now = performance.now();
+    const dt = Math.min(0.1, (now - lastFrame) / 1000);
+    lastFrame = now;
     const play = showsPlay();
     if (global.dataset.state !== String(play)) {
       global.dataset.state = String(play);
@@ -1013,7 +998,7 @@ export function mountUi({ engine, effectsEl, modulesEl, synthsEl, sequenceEl, ad
       card.node.classList.toggle('stopped', !fx.enabled);
       pedal.setEnabled(fx.enabled);
     }
-    for (const { card, rows, module, toggle, synthOn } of panels.values()) {
+    for (const { card, rows, module, toggle, synthOn, vu } of panels.values()) {
       card.setTitle(`${module.name}`);
       const state = module.running ? 'running' : 'stopped';
       if (toggle || synthOn) card.node.classList.toggle('stopped', !module.running);
@@ -1023,6 +1008,7 @@ export function mountUi({ engine, effectsEl, modulesEl, synthsEl, sequenceEl, ad
         setIcon(toggle, module.running ? 'stop' : 'play', module.running ? 'stop' : 'start');
       }
       if (card.node.classList.contains('open')) rows.forEach((r) => r.update(module.playhead));
+      else vu.update(engine.level(module), dt);
     }
     sequenceUi?.update();
     requestAnimationFrame(frame);

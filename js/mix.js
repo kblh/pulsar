@@ -23,8 +23,24 @@ export function connectMix(ctx, out, destination) {
   volume.gain.value = 1;
   pan.pan.value = 0;
   out.connect(volume).connect(pan).connect(destination);
+  // a meter tap after pan: what the module really adds to the mix
+  const meter = ctx.createAnalyser ? ctx.createAnalyser() : null;
+  let buf = null;
+  if (meter) {
+    meter.fftSize = 512;
+    pan.connect(meter);
+    buf = new Float32Array(meter.fftSize);
+  }
   const sends = new Set();
   return {
+    /** RMS of the signal after volume and pan, 0..1 (0 without an analyser). */
+    level() {
+      if (!meter) return 0;
+      meter.getFloatTimeDomainData(buf);
+      let sum = 0;
+      for (const x of buf) sum += x * x;
+      return Math.sqrt(sum / buf.length);
+    },
     setVolume: (v) => volume.gain.setTargetAtTime(clampVolume(v), ctx.currentTime, RAMP),
     setPan: (v) => pan.pan.setTargetAtTime(clampPan(v), ctx.currentTime, RAMP),
     /** Taps the signal after pan into `dest`; starts silent. */
@@ -48,6 +64,7 @@ export function connectMix(ctx, out, destination) {
       for (const s of [...sends]) s.disconnect();
       volume.disconnect();
       pan.disconnect();
+      meter?.disconnect();
     },
   };
 }
