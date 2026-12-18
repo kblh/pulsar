@@ -36,6 +36,7 @@ mountUi({
   scenePanelEl: document.getElementById('scene-panel'),
   engine,
   effectsEl: document.getElementById('effects'),
+  mixerEl: document.getElementById('mixer'),
   modulesEl: document.getElementById('modules'),
   synthsEl: document.getElementById('synths'),
   sequenceEl: document.getElementById('sequence'),

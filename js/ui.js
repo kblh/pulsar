@@ -33,6 +33,7 @@ import { createDetail } from './detail.js';
 import { createMelodicModule, createRhythmicModule, createDroneModule, createSynthModule } from './module.js';
 import { createPlayPads } from './play-pads.js';
 import { createSectionNav } from './section-nav.js';
+import { mountMixer } from './mixer-ui.js';
 
 
 function el(tag, props = {}, ...children) {
@@ -612,7 +613,7 @@ function rhythmicControls(m, live) {
   ];
 }
 
-export function mountUi({ engine, effectsEl, modulesEl, synthsEl, sequenceEl, addBtn, addMenuEl, menuBtn, mainMenuEl, statusEl, transportEl, scenePanelEl, store, draft = null, accent }) {
+export function mountUi({ engine, effectsEl, mixerEl = null, modulesEl, synthsEl, sequenceEl, addBtn, addMenuEl, menuBtn, mainMenuEl, statusEl, transportEl, scenePanelEl, store, draft = null, accent }) {
   const panels = new Map(); // module id -> { card, rows, module, toggle }
   const fxCards = new Map(); // effect id -> { card, fx, bypass, pedal }
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -813,6 +814,7 @@ export function mountUi({ engine, effectsEl, modulesEl, synthsEl, sequenceEl, ad
   }
 
   const say = createStatus(statusEl);
+  const mixer = mixerEl ? mountMixer({ engine, container: mixerEl, detail, say, nameEditor }) : null;
   let scenes = null; // the save/load panel, when there is a scene store
 
   const sceneUi = {
@@ -821,14 +823,17 @@ export function mountUi({ engine, effectsEl, modulesEl, synthsEl, sequenceEl, ad
       for (const m of [...engine.modules]) removeModulePanel(m.id);
       for (const fx of [...engine.effects]) removeFxPanel(fx.id);
       removeSequencePanel();
-      // a load is a full replace: no buses, the master back to volume 0.8 without inserts (no bus/master panels yet)
-      for (const bus of [...engine.buses]) engine.removeBus(bus.id);
+      // a load is a full replace: no buses, the master back to volume 0.8 without inserts (the master card follows its chain)
+      for (const bus of [...engine.buses]) {
+        if (mixer) mixer.removeBusPanel(bus.id); else engine.removeBus(bus.id);
+      }
       engine.setMasterVolume(0.8);
       for (const it of [...engine.masterBus.chain.items]) engine.masterBus.chain.remove(it.id);
     },
     addFxPanel,
     addModulePanel: addPanel,
     addSequencePanel,
+    addBusPanel: (bus) => mixer?.addBusPanel(bus),
   };
 
   setIcon(addBtn, 'plus', 'add');
@@ -1044,6 +1049,7 @@ export function mountUi({ engine, effectsEl, modulesEl, synthsEl, sequenceEl, ad
       else vu.update(engine.level(module), dt);
     }
     sequenceUi?.update();
+    mixer?.update(dt);
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);

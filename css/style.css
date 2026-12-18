@@ -460,3 +460,47 @@ body.tempo-on .bpm-row { opacity: 0.45; }
 .rhythm-msg { min-height: 1.2em; text-align: center; }
 .field[hidden] { display: none; }
 .pair select[hidden] { display: none; }
+
+/* mixer: a vertical strip per module, bus and the master, scrolled sideways when they do not fit */
+.mixer { position: relative; }
+.mixer-strips { display: flex; align-items: stretch; gap: 6px; overflow-x: auto; padding-bottom: 6px; overscroll-behavior-x: contain; }
+.strip {
+  flex: none; width: 76px; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 6px 4px;
+  border: 1px solid var(--line); border-radius: var(--radius); background: linear-gradient(180deg, var(--panel-hi), var(--panel));
+}
+.strip-bus, .strip-master { border-color: var(--accent); }
+.strip.muted, .strip.dimmed { border-style: dashed; border-color: var(--dim); }
+.strip.dimmed > :not(.strip-toggles) { opacity: 0.45; }
+.strip-name { width: 100%; min-height: 44px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: center; font-size: 12px; line-height: 44px; color: var(--accent); }
+span.strip-name { color: var(--fg); }
+.strip .led-meter.strip-meter { flex: none; width: 100%; }
+.strip .knob-compact .knob-value { font-size: 11px; }
+.strip-gap { min-height: 44px; }
+.strip-toggles { display: flex; gap: 2px; min-height: 44px; }
+.strip-toggle { min-width: 34px; min-height: 44px; border: 1px solid var(--line); border-radius: 4px; color: var(--dim); }
+.strip-toggle[aria-pressed=true], .strip-toggle[aria-pressed=true]:hover { color: var(--bg); background: var(--accent); text-shadow: none; }
+.strip-sep { flex: none; width: 0; border-left: 1px dashed var(--line); }
+.mixer-add { align-self: center; color: var(--accent); }
+/* the vertical fader: the HUD bar standing up */
+.fader-wrap { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.fader { position: relative; width: 44px; height: 140px; display: flex; justify-content: center; cursor: ns-resize; touch-action: none; }
+.fader:focus-visible { outline: none; }
+.fader:focus-visible .fader-bar { outline: 1px solid var(--accent); outline-offset: 2px; }
+.fader-bar {
+  position: relative; width: 20px; height: 100%; overflow: hidden; border: 1px solid var(--line); border-radius: 3px;
+  background: repeating-linear-gradient(135deg, transparent 0 3px, color-mix(in srgb, var(--accent) 22%, transparent) 3px 4px);
+}
+.fader-fill {
+  position: absolute; inset: auto 0 0 0; height: calc(var(--p, 0) * 1%);
+  background: linear-gradient(0deg, color-mix(in srgb, var(--accent) 55%, transparent), var(--accent)); box-shadow: 0 0 8px var(--glow);
+}
+.fader-value { font-size: 11px; color: var(--dim); }
+/* bus and master cards live only as a detail: closed, the strip stands for them */
+.mixer > .card:not(.open) { display: none; }
+.inserts { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px 24px; }
+.insert { display: flex; flex-direction: column; align-items: center; width: min(100%, 280px); }
+.insert-head { display: flex; align-items: center; justify-content: center; gap: 2px; }
+.insert-num { min-width: 2ch; color: var(--dim); }
+.insert-head .icon-btn:disabled { opacity: 0.35; cursor: default; }
+.insert-add-row { display: flex; justify-content: center; margin: 12px 0; }
+.insert-add { text-align: center; text-align-last: center; }
