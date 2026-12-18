@@ -34,6 +34,7 @@ import { createMelodicModule, createRhythmicModule, createDroneModule, createSyn
 import { createPlayPads } from './play-pads.js';
 import { createSectionNav } from './section-nav.js';
 import { mountMixer } from './mixer-ui.js';
+import { makeReorderable, dragHandle } from './reorder.js';
 
 
 function el(tag, props = {}, ...children) {
@@ -330,7 +331,16 @@ function sendRow(engine, m, slot, newEffect) {
     engine.setSend(m, slot, { fx: fx.id });
     fill();
   };
-  return { row: field(`send ${slot + 1}`, el('div', { className: 'send' }, sel, fresh, level.node)), fill };
+  // the head: a grip to drag the row by, its name, and up / down (added by makeReorderable into `steps`)
+  const steps = el('span', { className: 'reorder-steps' });
+  const head = el('div', { className: 'reorder-head' }, dragHandle(), el('span', { className: 'field-label', textContent: `send ${slot + 1}` }), steps);
+  const row = el('div', { className: 'field send-field' }, head, el('div', { className: 'send' }, sel, fresh, level.node));
+  /** Shows what the slot holds now (after a reorder swapped the slot data). */
+  const update = () => {
+    sel.value = m.sends[slot].fx ?? '';
+    level.set(m.sends[slot].level);
+  };
+  return { row, fill, update, steps };
 }
 
 /** One bus send slot: a bus select (rebuilt by fill() when buses come and go) and a level knob. */
@@ -629,6 +639,7 @@ export function mountUi({ engine, effectsEl, mixerEl = null, modulesEl, synthsEl
   });
   const sendFills = new Map(); // module id -> fill functions of its send selects
   const busFills = new Map(); // module id -> fill functions of its bus send selects
+  const reorders = new Map(); // module id -> dispose of its send reorder
   let effectsSig = '';
   let busesSig = '';
 
@@ -659,6 +670,8 @@ export function mountUi({ engine, effectsEl, mixerEl = null, modulesEl, synthsEl
     engine.removeModule(id);
     sendFills.delete(id);
     busFills.delete(id);
+    reorders.get(id)?.();
+    reorders.delete(id);
     const entry = panels.get(id);
     if (entry && detail.current() === entry.card) detail.close();
     entry?.card.node.remove();
@@ -769,9 +782,20 @@ export function mountUi({ engine, effectsEl, mixerEl = null, modulesEl, synthsEl
     const busSends = Array.from({ length: BUS_SLOTS }, (_, slot) => busSendRow(engine, m, slot));
     sendFills.set(m.id, sends.map((x) => x.fill));
     busFills.set(m.id, busSends.map((x) => x.fill));
+    const sendsGroup = group('sends', ...sends.map((x) => x.row));
+    // parallel sends: swapping two slots changes nothing heard, only where they sit
+    reorders.set(m.id, makeReorderable(sendsGroup, {
+      handleSelector: '.drag-handle',
+      rows: sends.map((x) => x.row),
+      controlsIn: (row, i) => sends[i].steps,
+      onMove: (from, to) => {
+        engine.moveSend(m, from, to);
+        sends.forEach((x) => x.update());
+      },
+    }));
     const controls = [
       ...{ melodic: melodicControls, rhythmic: rhythmicControls, drone: droneControls, synth: synthControls }[m.type](m, live),
-      group('sends', ...sends.map((x) => x.row)),
+      sendsGroup,
       group('bus sends', ...busSends.map((x) => x.row)),
     ];
     // the pattern view joins the rhythm section when the module has one (a melodic module), so it is one tab on a phone

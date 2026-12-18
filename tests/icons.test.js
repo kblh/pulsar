@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { ICON_PATHS, icon } from '../js/icons.js';
 
 const NAMES = [
-  'check', 'clock', 'clone', 'close', 'dice', 'down', 'drum', 'envelope', 'evolve', 'export', 'fx', 'grid',
+  'check', 'clock', 'clone', 'close', 'dice', 'down', 'drum', 'envelope', 'evolve', 'export', 'fx', 'grid', 'grip',
   'import', 'kalimba', 'keys', 'list', 'load', 'menu', 'metronome', 'mute', 'new', 'next', 'note', 'osc',
   'pads', 'play', 'plus', 'prev', 'rename', 'rhythm', 'save', 'scale', 'sends', 'sound', 'stop', 'theme',
   'touch', 'trash', 'up', 'use', 'wave',

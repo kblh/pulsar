@@ -9,6 +9,7 @@ import { MAX_BUSES } from './buses.js';
 import { MAX_INSERTS } from './insert-chain.js';
 import { FX_TYPES, FX_NEEDS_WORKLET } from './fx.js';
 import { FX_LABELS } from './fx-fields.js';
+import { makeReorderable, moveTarget, dragHandle } from './reorder.js';
 
 function el(tag, props = {}, ...children) {
   const e = Object.assign(document.createElement(tag), props);
@@ -34,11 +35,7 @@ export function faderFraction(clientY, { top, height }) {
 /** Which strips there are, in order: rebuilt when this changes. */
 export const stripsSig = (modules, buses) => `${modules.map((m) => m.id).join()}|${buses.map((b) => b.id).join()}`;
 
-/** Where an insert at `i` goes one step `dir` (-1 up, +1 down) in a list of `n`, or null past either end. */
-export function moveTarget(i, dir, n) {
-  const to = i + dir;
-  return to < 0 || to >= n ? null : to;
-}
+export { moveTarget }; // one step up or down, shared with every reorderable list (js/reorder.js)
 
 const pct = (v) => `${Math.round(v * 100)}%`;
 const panText = (v) => (v === 0 ? 'C' : `${v < 0 ? 'L' : 'R'}${Math.round(Math.abs(v) * 100)}`);
@@ -185,24 +182,29 @@ function chainCard({ engine, chain, title, kind, nameEditor, actions = [], detai
   });
   let sig = null;
   let rows = [];
+  let disposeReorder = () => {};
   const rebuild = () => {
+    disposeReorder();
     rows = chain.items.map((item, i) => {
       const flip = () => chain.setEnabled(item.id, !item.enabled);
       const pedal = createPedal({ fx: item.fx, setParam: (k, v) => chain.setParam(item.id, k, v), onToggle: flip });
       const bypass = createSwitch({ label: 'insert on', on: item.enabled, onToggle: flip });
-      const step = (dir, iconName, label) => {
-        const b = iconButton(iconName, { label, onClick: () => chain.move(i, moveTarget(i, dir, chain.items.length)) });
-        b.disabled = moveTarget(i, dir, chain.items.length) === null;
-        return b;
-      };
+      const steps = el('span', { className: 'reorder-steps' });
       const head = el('div', { className: 'insert-head' },
-        el('span', { className: 'insert-num', textContent: String(i + 1) }), bypass.node,
-        step(-1, 'up', 'move up'), step(1, 'down', 'move down'),
+        dragHandle(), el('span', { className: 'insert-num', textContent: String(i + 1) }), bypass.node, steps,
         iconButton('trash', { label: 'remove', onClick: () => chain.remove(item.id) }));
       const node = el('div', { className: 'insert' }, head, pedal.node);
       node.dataset.id = item.id;
       list.append(node);
-      return { item, pedal, bypass };
+      return { item, pedal, bypass, node, steps };
+    });
+    // the order is the signal path here, so a move is heard; the list rebuilds on the next update and keeps the focus
+    disposeReorder = makeReorderable(list, {
+      handleSelector: '.drag-handle',
+      rows: rows.map((r) => r.node),
+      controlsIn: (row, i) => rows[i].steps,
+      focusFollows: false,
+      onMove: (from, to) => chain.move(from, to),
     });
   };
   return {
@@ -219,7 +221,7 @@ function chainCard({ engine, chain, title, kind, nameEditor, actions = [], detai
         list.replaceChildren();
         rebuild();
         const moved = keepId ? [...list.children].find((n) => n.dataset.id === keepId) : null;
-        if (moved) (moved.querySelector(`.insert-head button[aria-label="${keepLabel}"]:not(:disabled)`) ?? moved.querySelector('.insert-head button:not(:disabled)'))?.focus();
+        if (moved) (moved.querySelector(`.insert-head button[aria-label="${keepLabel}"]:not(:disabled)`) ?? moved.querySelector('.reorder-steps button:not(:disabled)') ?? moved.querySelector('.insert-head button:not(:disabled)'))?.focus();
       }
       for (const { item, pedal, bypass } of rows) {
         pedal.setEnabled(item.enabled);

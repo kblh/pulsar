@@ -502,5 +502,18 @@ span.strip-name { color: var(--fg); }
 .insert-head { display: flex; align-items: center; justify-content: center; gap: 2px; }
 .insert-num { min-width: 2ch; color: var(--dim); }
 .insert-head .icon-btn:disabled { opacity: 0.35; cursor: default; }
+/* reorder (js/reorder.js): a grip to drag by, up / down buttons for the keyboard */
+.drag-handle {
+  display: inline-flex; align-items: center; justify-content: center; flex: none; min-width: 44px; min-height: 44px;
+  color: var(--dim); cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none;
+}
+.drag-handle:hover { color: var(--accent); }
+.reordering { position: relative; z-index: 5; opacity: 0.85; outline: 1px solid var(--accent); box-shadow: 0 0 12px var(--glow); background: var(--panel-hi); }
+.reordering .drag-handle { cursor: grabbing; color: var(--accent); }
+.reorder-target { outline: 1px dashed var(--accent); outline-offset: 2px; }
+.reorder-steps { display: inline-flex; align-items: center; gap: 2px; }
+.reorder-steps .icon-btn:disabled { opacity: 0.35; cursor: default; }
+.reorder-head { display: flex; align-items: center; justify-content: center; gap: 2px; }
+.reorder-head .field-label { min-width: 7ch; text-align: center; }
 .insert-add-row { display: flex; justify-content: center; margin: 12px 0; }
 .insert-add { text-align: center; text-align-last: center; }
