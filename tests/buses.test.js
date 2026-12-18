@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createBuses, MAX_BUSES } from '../js/buses.js';
+import { NAME_MAX } from '../js/scene.js';
 import { stubCtx } from './helpers/stub-ctx.js';
 
 function setup(t) {
@@ -94,4 +95,23 @@ test('remove drops it from the list and disconnects after the timer', (t) => {
 test('level() is 0 with a ctx without analyser', (t) => {
   const { buses } = setup(t);
   assert.equal(buses.level(buses.add()), 0);
+});
+
+test('rename cleans the name; empty, blank and non-string keep the old one', (t) => {
+  const { buses } = setup(t);
+  const bus = buses.add();
+  for (const bad of ['', '   ', null, undefined, 5]) {
+    buses.rename(bus, bad);
+    assert.equal(bus.name, 'bus A');
+  }
+  buses.rename(bus, '  drums  ');
+  assert.equal(bus.name, 'drums');
+  buses.rename(bus, 'x'.repeat(40));
+  assert.equal(bus.name, 'x'.repeat(NAME_MAX));
+});
+
+test('add with a blank name gets the auto name', (t) => {
+  const { buses } = setup(t);
+  assert.equal(buses.add('  ').name, 'bus A');
+  assert.equal(buses.add('y'.repeat(40)).name, 'y'.repeat(NAME_MAX));
 });

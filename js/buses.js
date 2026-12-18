@@ -1,5 +1,6 @@
 import { clampVolume, clampPan, rmsOf } from './mix.js';
 import { createInsertChain } from './insert-chain.js';
+import { cleanName } from './scene.js';
 
 export const MAX_BUSES = 8;
 const RETIRE_MS = 150; // long enough for the mute ramp to reach silence
@@ -40,7 +41,7 @@ export function createBuses(ctx, masterIn) {
         mute.connect(meter);
         buf = new Float32Array(meter.fftSize);
       }
-      const bus = { id: `b${++counter}`, name: name || nextName(), volume: 1, pan: 0, muted: false, input, chain };
+      const bus = { id: `b${++counter}`, name: cleanName(name, nextName()), volume: 1, pan: 0, muted: false, input, chain };
       parts.set(bus.id, { volume, pan, mute, meter, buf });
       list.push(bus);
       return bus;
@@ -74,7 +75,7 @@ export function createBuses(ctx, masterIn) {
       parts.get(bus.id)?.mute.gain.setTargetAtTime(bus.muted ? 0 : 1, ctx.currentTime, RAMP);
     },
     rename(bus, name) {
-      bus.name = String(name);
+      bus.name = cleanName(name, bus.name);
     },
     /** RMS after volume, pan and mute, 0..1 (0 without an analyser). */
     level(bus) {
