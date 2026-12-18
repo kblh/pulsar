@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { cleanName, serializeScene, validateScene, serializeModule, cleanModule } from '../js/scene.js';
+import { cleanName, serializeScene, validateScene, serializeModule, cleanModule, MAX_BUSES as SCENE_MAX_BUSES } from '../js/scene.js';
+import { MAX_BUSES } from '../js/buses.js';
+import { MAX_INSERTS } from '../js/insert-chain.js';
 import { createMelodicModule, createRhythmicModule, createDroneModule } from '../js/module.js';
 import { createSequence } from '../js/sequence.js';
 
@@ -371,4 +373,117 @@ test('mute from untrusted data: only true counts, missing means none', () => {
   assert.equal(cleanModule(base).params.mute, undefined);
   assert.deepEqual(cleanModule({ ...base, params: { mute: { kick: 'true', snare: 1, hat: true } } }).params.mute, { kick: false, snare: false, hat: true });
   assert.equal(cleanModule({ ...base, params: { mute: [true] } }).params.mute, undefined);
+});
+
+// --- routing: buses, master, bus sends and mute ---
+
+const fakeChain = (items = []) => ({ items, toData: () => items.map((i) => ({ type: i.type, name: i.name, enabled: i.enabled, params: { ...i.params } })) });
+const fakeBus = (id, name, extra = {}) => ({ id, name, volume: 1, pan: 0, muted: false, chain: fakeChain(), ...extra });
+
+function routed() {
+  const { modules, effects } = sample();
+  const buses = [
+    fakeBus('b1', 'drums'),
+    fakeBus('b4', 'verb bus', { volume: 0.6, pan: 0.25, muted: true, chain: fakeChain([{ type: 'reverb', name: 'hall', enabled: false, params: { decay: 4, damping: 0.5, return: 0.5 } }]) }),
+  ];
+  const master = { volume: 0.5, chain: fakeChain([{ type: 'delay', name: 'delay', enabled: true, params: { time: 350, feedback: 0.4, tone: 4000, return: 0.5 } }]) };
+  modules[0].busSends = [{ bus: 'b4', level: 0.4 }, { bus: null, level: 0 }, { bus: 'gone', level: 0.2 }];
+  modules[0].muted = true;
+  modules[1].busSends = [{ bus: null, level: 0 }, { bus: null, level: 0 }, { bus: null, level: 0 }];
+  modules[1].muted = false;
+  return { modules, effects, buses, master };
+}
+
+test('scene.js MAX_BUSES matches buses.js', () => {
+  assert.equal(SCENE_MAX_BUSES, MAX_BUSES);
+});
+
+test('serializeScene saves buses, the master and per module bus sends and mute', () => {
+  const scene = serializeScene(routed());
+  assert.deepEqual(scene.buses, [
+    { name: 'drums', volume: 1, pan: 0, muted: false, effects: [] },
+    { name: 'verb bus', volume: 0.6, pan: 0.25, muted: true, effects: [{ type: 'reverb', name: 'hall', enabled: false, params: { decay: 4, damping: 0.5, return: 0.5 } }] },
+  ]);
+  assert.deepEqual(scene.master, { volume: 0.5, effects: [{ type: 'delay', name: 'delay', enabled: true, params: { time: 350, feedback: 0.4, tone: 4000, return: 0.5 } }] });
+  assert.deepEqual(scene.modules[0].busSends, [{ bus: 1, level: 0.4 }, { bus: null, level: 0 }, { bus: null, level: 0.2 }]);
+  assert.equal(scene.modules[0].muted, true);
+  assert.ok(!('busSends' in scene.modules[1]) && !('muted' in scene.modules[1]), 'empty bus sends and no mute are left out');
+  assert.ok(!('busSends' in scene.modules[2]) && !('muted' in scene.modules[2]));
+});
+
+test('routing round-trips through serialisation and validation', () => {
+  const scene = serializeScene(routed());
+  const { scene: out, problems } = validateScene(JSON.parse(JSON.stringify(scene)));
+  assert.deepEqual(problems, []);
+  assert.deepEqual(out, scene);
+});
+
+test('a scene without routing serializes exactly as before', () => {
+  const { modules, effects } = sample();
+  const before = JSON.stringify(serializeScene({ modules, effects }));
+  for (const m of modules) { m.busSends = [{ bus: null, level: 0 }, { bus: null, level: 0 }, { bus: null, level: 0 }]; m.muted = false; }
+  const after = serializeScene({ modules, effects, buses: [], master: { volume: 0.8, chain: fakeChain() } });
+  assert.equal(JSON.stringify(after), before);
+  assert.ok(!('buses' in after) && !('master' in after));
+});
+
+test('a scene without routing validates without buses, master, bus sends or mute', () => {
+  const { scene } = validateScene({ version: 1, effects: [], modules: [mod()] });
+  assert.ok(!('buses' in scene) && !('master' in scene));
+  assert.ok(!('busSends' in scene.modules[0]) && !('muted' in scene.modules[0]));
+  const plain = validateScene({ version: 1, effects: [], modules: [mod()], master: { volume: 0.8, effects: [] }, buses: [] }).scene;
+  assert.ok(!('buses' in plain) && !('master' in plain), 'a default master and no buses are the same as none');
+});
+
+test('validateScene cleans garbage routing without throwing', () => {
+  for (const buses of ['x', 5, null, {}, [null, 'x', 7]]) {
+    assert.doesNotThrow(() => validateScene({ version: 1, effects: [], modules: [mod()], buses, master: buses }));
+  }
+  const many = Array.from({ length: 50 }, (_, i) => ({ name: `b${i}`, volume: NaN, pan: 9, muted: 'yes', effects: Array.from({ length: 20 }, () => ({ type: 'delay', params: { time: NaN } })) }));
+  const { scene, problems } = validateScene({
+    version: 1, effects: [], buses: many,
+    master: { volume: 7, effects: [{ type: 'nope' }, ...Array.from({ length: 20 }, () => ({ type: 'reverb' }))] },
+    modules: [mod({ busSends: [{ bus: 99, level: NaN }, { bus: 1, level: 7 }, { bus: -1, level: 0.5 }, { bus: 0, level: 0.5 }], muted: 'yes' }), mod({ busSends: 'x', muted: true })],
+  });
+  assert.equal(scene.buses.length, SCENE_MAX_BUSES);
+  assert.ok(problems.some((p) => p.includes(`${SCENE_MAX_BUSES} buses`)), problems.join('; '));
+  for (const b of scene.buses) {
+    assert.equal(b.effects.length, MAX_INSERTS);
+    assert.equal(b.volume, 1);
+    assert.equal(b.pan, 1);
+    assert.equal(b.muted, false);
+  }
+  assert.ok(problems.some((p) => p.includes(`${MAX_INSERTS} inserts`)));
+  assert.equal(scene.master.volume, 1);
+  assert.equal(scene.master.effects.length, MAX_INSERTS);
+  assert.ok(scene.master.effects.every((e) => e.type === 'reverb'));
+  assert.ok(problems.some((p) => p.includes('master') && p.includes('unknown type')));
+  assert.deepEqual(scene.modules[0].busSends, [{ bus: null, level: 0 }, { bus: 1, level: 1 }, { bus: null, level: 0.5 }]);
+  assert.equal(scene.modules[0].muted, undefined, 'only true mutes');
+  assert.ok(!('busSends' in scene.modules[1]));
+  assert.equal(scene.modules[1].muted, true);
+});
+
+test('validateScene drops broken buses and moves bus sends to their new positions', () => {
+  const { scene, problems } = validateScene({
+    version: 1, effects: [],
+    buses: ['junk', { name: 'a' }, { name: '' }],
+    modules: [mod({ busSends: [{ bus: 0, level: 0.5 }, { bus: 1, level: 0.5 }, { bus: 2, level: 0.5 }] })],
+  });
+  assert.deepEqual(scene.buses.map((b) => b.name), ['a', 'bus B']);
+  assert.ok(problems.some((p) => p.startsWith('bus 1')));
+  assert.deepEqual(scene.modules[0].busSends.map((s) => s.bus), [null, 0, 1]);
+});
+
+test('a scene with only buses and a master is still empty', () => {
+  const r = validateScene({ version: 1, effects: [], modules: [], buses: [{ name: 'a' }], master: { volume: 0.5 } });
+  assert.equal(r.scene, null);
+});
+
+test('cleanModule cleans bus sends and mute', () => {
+  const c = cleanModule({ type: 'drone', busSends: [{ bus: 3, level: 0.2 }, { bus: 0, level: 0.7 }], muted: true }, new Map(), new Map([[3, 0]]));
+  assert.deepEqual(c.busSends, [{ bus: 0, level: 0.2 }, { bus: null, level: 0.7 }, { bus: null, level: 0 }]);
+  assert.equal(c.muted, true);
+  const plain = cleanModule({ type: 'drone', busSends: [{ bus: 0, level: 0.7 }] });
+  assert.deepEqual(plain.busSends, [{ bus: null, level: 0.7 }, { bus: null, level: 0 }, { bus: null, level: 0 }], 'without a bus remap every bus send is empty');
 });

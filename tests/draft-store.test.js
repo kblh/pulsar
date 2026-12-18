@@ -58,3 +58,21 @@ test('a throwing storage makes save report false', () => {
   const draft = createDraftStore({ getItem: () => null, setItem() { throw new Error('full'); }, removeItem() {} });
   assert.equal(draft.save(scene()), false);
 });
+
+test('a draft keeps buses, the master and bus sends', () => {
+  const s = memory();
+  const draft = createDraftStore(s);
+  const m = Object.assign(createMelodicModule(), {
+    sends: Array.from({ length: 5 }, () => ({ fx: null, level: 0.3 })),
+    busSends: [{ bus: 'b2', level: 0.4 }, { bus: null, level: 0 }, { bus: null, level: 0 }],
+    muted: true,
+  });
+  const chain = { toData: () => [] };
+  const sc = serializeScene({ modules: [m], effects: [], buses: [{ id: 'b2', name: 'drums', volume: 0.5, pan: 0, muted: false, chain }], master: { volume: 0.6, chain } });
+  assert.equal(draft.save(sc), true);
+  const back = draft.load();
+  assert.deepEqual(back.buses, [{ name: 'drums', volume: 0.5, pan: 0, muted: false, effects: [] }]);
+  assert.deepEqual(back.master, { volume: 0.6, effects: [] });
+  assert.deepEqual(back.modules[0].busSends[0], { bus: 0, level: 0.4 });
+  assert.equal(back.modules[0].muted, true);
+});

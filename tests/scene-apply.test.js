@@ -3,11 +3,43 @@ import assert from 'node:assert/strict';
 import { applyScene, validateScene, serializeScene, addModuleFromData, cleanModule, serializeModule } from '../js/scene.js';
 import { createMelodicModule, createDroneModule, createRhythmicModule } from '../js/module.js';
 
-function fakeEngine({ stopped = false, failAddModule = [], failSetVolume = [], failAddEffect = [], failAddSequence = false } = {}) {
+function fakeChain(log, failTypes = []) {
+  let n = 0;
+  const chain = {
+    items: [],
+    add(type, params) {
+      if (failTypes.includes(type)) throw new Error('boom');
+      const item = { id: `i${++n}`, type, name: type, enabled: true, params: { ...params } };
+      chain.items.push(item);
+      log.push(`insert:${type}`);
+      return item;
+    },
+    remove(id) { chain.items = chain.items.filter((i) => i.id !== id); },
+    setEnabled(id, on) { const it = chain.items.find((i) => i.id === id); if (it) it.enabled = !!on; },
+  };
+  return chain;
+}
+
+function fakeEngine({ stopped = false, failAddModule = [], failSetVolume = [], failAddEffect = [], failAddSequence = false, failAddBus = [], failInsert = [] } = {}) {
   const log = [];
   let n = 0;
   const e = {
-    log, modules: [], effects: [], stopped,
+    log, modules: [], effects: [], buses: [], stopped,
+    masterBus: { volume: 0.8, chain: fakeChain(log, failInsert) },
+    setMasterVolume(v) { e.masterBus.volume = v; log.push(`masterVolume:${v}`); },
+    addBus(name) {
+      if (failAddBus.includes(name)) throw new Error('boom');
+      const bus = { id: `b${++n}`, name, volume: 1, pan: 0, muted: false, chain: fakeChain(log, failInsert) };
+      e.buses.push(bus);
+      log.push(`addBus:${name}`);
+      return bus;
+    },
+    removeBus(id) { e.buses = e.buses.filter((b) => b.id !== id); log.push(`removeBus:${id}`); },
+    setBusVolume(bus, v) { bus.volume = v; },
+    setBusPan(bus, v) { bus.pan = v; },
+    setBusMute(bus, on) { bus.muted = on; },
+    setBusSend(m, slot, patch) { Object.assign(m.busSends[slot], patch); log.push('busSend'); },
+    setMuted(m, on) { m.muted = on; log.push(`muted:${on}`); },
     isStopped: () => e.stopped,
     playAll() { log.push('playAll'); e.stopped = false; },
     removeModule(id) { e.modules = e.modules.filter((m) => m.id !== id); log.push(`removeModule:${id}`); },
@@ -22,6 +54,8 @@ function fakeEngine({ stopped = false, failAddModule = [], failSetVolume = [], f
     addModule(m) {
       if (failAddModule.includes(m.type)) throw new Error('boom');
       m.sends = Array.from({ length: 5 }, (_, i) => i).map(() => ({ fx: null, level: 0.3 }));
+      m.busSends = Array.from({ length: 3 }, () => ({ bus: null, level: 0 }));
+      m.muted = false;
       m.volume = 1;
       m.pan = 0;
       e.modules.push(m);
@@ -48,7 +82,16 @@ function fakeEngine({ stopped = false, failAddModule = [], failSetVolume = [], f
 
 function fakeUi(engine) {
   const ui = { panels: [], fxPanels: [] };
-  ui.clear = () => { engine.modules.length = 0; engine.effects.length = 0; engine.log.push('clear'); };
+  ui.clear = () => {
+    engine.modules.length = 0;
+    engine.effects.length = 0;
+    for (const b of [...engine.buses]) engine.removeBus(b.id);
+    engine.setMasterVolume(0.8);
+    for (const it of [...engine.masterBus.chain.items]) engine.masterBus.chain.remove(it.id);
+    engine.log.push('clear');
+  };
+  ui.busPanels = [];
+  ui.addBusPanel = (b) => ui.busPanels.push(b);
   ui.addFxPanel = (fx) => ui.fxPanels.push(fx);
   ui.sequencePanels = [];
   ui.addSequencePanel = (q) => ui.sequencePanels.push(q);
@@ -63,7 +106,7 @@ test('applies in order: clear, playAll when stopped, effects, modules, then mix 
   const e = fakeEngine({ stopped: true });
   applyScene(e, scene([mod('melodic', { volume: 0.5, pan: 0.2, sends: [{ fx: 0, level: 0.6 }] })], [{ type: 'delay', params: {} }]), fakeUi(e));
   const at = (s) => e.log.indexOf(s);
-  assert.ok(at('clear') === 0);
+  assert.ok(at('clear') < at('playAll'));
   assert.ok(at('clear') < at('playAll') && at('playAll') < at('addEffect:delay'));
   assert.ok(at('addEffect:delay') < at('addModule:melodic') && at('addModule:melodic') < at('volume') && at('volume') < at('send'));
 });
@@ -210,7 +253,7 @@ test('applyScene builds the sequence after the modules, with the ids of the modu
   const ids = e2.modules.map((m) => m.id);
   assert.deepEqual(e2.sequenceData, { name: 'song', loop: true, unit: 'sec', parts: [{ name: 'a', duration: 12, modules: [ids[0], ids[2]] }, { name: 'b', duration: 5, modules: [ids[1]] }] });
   assert.ok(e2.log.indexOf('addSequence') > e2.log.lastIndexOf('addModule:drone'), 'after the last module');
-  assert.equal(e2.log.indexOf('clear'), 0, 'the old setup is cleared first');
+  assert.ok(e2.log.indexOf('clear') < e2.log.indexOf('addModule:melodic'), 'the old setup is cleared first');
   assert.equal(ui2.sequencePanels.length, 1);
 });
 
@@ -277,4 +320,64 @@ test('applying a saved rhythmic module restores mute and the empty lane', () => 
   assert.equal(m.params.mute.kick, true);
   assert.equal(m.params.mute.hat, false);
   assert.equal(m.state.voices.snare.current.some(Boolean), false);
+});
+
+const routedScene = () => validateScene({
+  version: 1,
+  effects: [{ type: 'delay', params: {} }],
+  buses: [
+    { name: 'drums', volume: 0.7, pan: -0.2 },
+    { name: 'verb', muted: true, effects: [{ type: 'reverb', name: 'hall', enabled: false, params: { decay: 4 } }, { type: 'delay', params: { time: 500 } }] },
+  ],
+  master: { volume: 0.5, effects: [{ type: 'reverb', params: { decay: 2 } }] },
+  modules: [
+    mod('melodic', { busSends: [{ bus: 1, level: 0.4 }, { bus: 0, level: 0.1 }], muted: true }),
+    mod('drone'),
+  ],
+}).scene;
+
+test('applyScene builds buses after effects and before modules, then the master, and maps bus sends to the new buses', () => {
+  const e = fakeEngine();
+  const ui = fakeUi(e);
+  const { skipped } = applyScene(e, routedScene(), ui);
+  assert.deepEqual(skipped, []);
+  const at = (s) => e.log.indexOf(s);
+  assert.ok(at('addEffect:delay') < at('addBus:drums') && at('addBus:verb') < at('masterVolume:0.5') && at('masterVolume:0.5') < at('addModule:melodic'));
+  const [drums, verb] = e.buses;
+  assert.deepEqual([drums.name, drums.volume, drums.pan, drums.muted], ['drums', 0.7, -0.2, false]);
+  assert.deepEqual([verb.name, verb.volume, verb.pan, verb.muted], ['verb', 1, 0, true]);
+  assert.deepEqual(verb.chain.items.map((i) => [i.type, i.name, i.enabled, i.params.decay ?? i.params.time]), [['reverb', 'hall', false, 4], ['delay', 'delay', true, 500]]);
+  assert.equal(e.masterBus.volume, 0.5);
+  assert.deepEqual(e.masterBus.chain.items.map((i) => [i.type, i.params.decay]), [['reverb', 2]]);
+  const [mel, dro] = e.modules;
+  assert.deepEqual(mel.busSends, [{ bus: verb.id, level: 0.4 }, { bus: drums.id, level: 0.1 }, { bus: null, level: 0 }]);
+  assert.equal(mel.muted, true);
+  assert.equal(dro.muted, false);
+  assert.deepEqual(ui.busPanels, [drums, verb]);
+});
+
+test('loading is a full replace: buses and master inserts from before are gone, a scene without routing has none', () => {
+  const e = fakeEngine();
+  const ui = fakeUi(e);
+  applyScene(e, routedScene(), ui);
+  applyScene(e, scene([mod('drone')]), ui);
+  assert.deepEqual(e.buses, []);
+  assert.equal(e.masterBus.volume, 0.8);
+  assert.deepEqual(e.masterBus.chain.items, []);
+  assert.equal(e.modules[0].muted, false);
+});
+
+test('a bus that fails is skipped and sends to it become none; a failing insert is skipped alone', () => {
+  const e = fakeEngine({ failAddBus: ['drums'], failInsert: ['delay'] });
+  const { skipped } = applyScene(e, routedScene(), fakeUi(e));
+  assert.deepEqual(skipped, ['bus 1 (drums)', 'bus 2 insert 2 (delay)']);
+  assert.deepEqual(e.buses.map((b) => b.name), ['verb']);
+  assert.deepEqual(e.modules[0].busSends.map((s) => s.bus), [e.buses[0].id, null, null]);
+});
+
+test('applyScene with stopped still starts modules stopped when the scene has routing', () => {
+  const e = fakeEngine();
+  applyScene(e, routedScene(), fakeUi(e), { stopped: true });
+  assert.ok(e.modules.every((m) => m.running === false));
+  assert.equal(e.modules[0].muted, true);
 });

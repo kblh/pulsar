@@ -797,6 +797,10 @@ export function mountUi({ engine, effectsEl, modulesEl, synthsEl, sequenceEl, ad
       for (const m of [...engine.modules]) removeModulePanel(m.id);
       for (const fx of [...engine.effects]) removeFxPanel(fx.id);
       removeSequencePanel();
+      // a load is a full replace: no buses, the master back to volume 0.8 without inserts (no bus/master panels yet)
+      for (const bus of [...engine.buses]) engine.removeBus(bus.id);
+      engine.setMasterVolume(0.8);
+      for (const it of [...engine.masterBus.chain.items]) engine.masterBus.chain.remove(it.id);
     },
     addFxPanel,
     addModulePanel: addPanel,
@@ -1033,7 +1037,7 @@ export function mountUi({ engine, effectsEl, modulesEl, synthsEl, sequenceEl, ad
     }
     const snapshot = () => {
       const empty = !engine.modules.length && !engine.effects.length;
-      draft.save(empty ? null : serializeScene({ modules: engine.modules, effects: engine.effects, stoppedByTransport: engine.stoppedByTransport, sequence: engine.sequence, tempo: engine.tempo }));
+      draft.save(empty ? null : serializeScene({ modules: engine.modules, effects: engine.effects, stoppedByTransport: engine.stoppedByTransport, sequence: engine.sequence, tempo: engine.tempo, buses: engine.buses, master: engine.masterBus }));
     };
     setInterval(snapshot, 1500);
     addEventListener('pagehide', snapshot);

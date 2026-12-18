@@ -1,6 +1,7 @@
 import { clampFxParam, FX_TYPES } from './fx.js';
 import { clampVolume, clampPan, clampLevel } from './mix.js';
-import { SLOTS } from './sends.js';
+import { SLOTS, BUS_SLOTS } from './sends.js';
+import { MAX_INSERTS } from './insert-chain.js';
 import { SCALES } from './scales.js';
 import { DEFAULT_ENV } from './synth.js';
 import { ROOTS } from './options.js';
@@ -14,6 +15,9 @@ export const MAX_MODULES = 64;
 export const MAX_EFFECTS = 32;
 const MAX_PATTERN = 64;
 export const DEFAULT_SEND_LEVEL = 0.3;
+/** Same as MAX_BUSES in buses.js (a test keeps them equal); not imported, as buses.js imports this file. */
+export const MAX_BUSES = 8;
+const DEFAULT_MASTER_VOLUME = 0.8;
 const NUMBER_KEYS = { melodic: ['bpm', 'swing', 'randomize', 'rhythmMod', 'randOctaves', 'density', 'densityMod', 'velocity'], rhythmic: ['bpm', 'swing', 'rhythmMod'], drone: ['rate', 'maxExtra', 'fade'], synth: ['glide'] };
 
 const isObj = (x) => x !== null && typeof x === 'object' && !Array.isArray(x);
@@ -39,19 +43,37 @@ export function serializeModule(m, stoppedByTransport = () => false) {
   };
 }
 
-/** Plain-data snapshot of what the user set up (not the evolved state). `stoppedByTransport(m)` marks modules only [stop all] stopped. */
-export function serializeScene({ modules, effects, stoppedByTransport = () => false, sequence = null, tempo = null }) {
+const emptyBusSend = (s) => s.bus === null && s.level === 0;
+const insertsOf = (chain) => (chain?.toData ? clone(chain.toData()) : []);
+
+/**
+ * Plain-data snapshot of what the user set up (not the evolved state). `stoppedByTransport(m)` marks modules only [stop all] stopped.
+ * Routing (buses, the master, bus sends, mute) is written only when it differs from the defaults, so a scene without it reads as before.
+ */
+export function serializeScene({ modules, effects, stoppedByTransport = () => false, sequence = null, tempo = null, buses = [], master = null }) {
   const index = new Map(effects.map((fx, i) => [fx.id, i]));
+  const busIndex = new Map((buses ?? []).map((b, i) => [b.id, i]));
   const position = new Map(modules.map((m, i) => [m.id, i]));
   const seq = sequence?.toData();
+  const masterVolume = master?.volume ?? DEFAULT_MASTER_VOLUME;
+  const masterInserts = insertsOf(master?.chain);
   return {
     version: 1,
     ...(tempo ? { tempo: cleanTempo(tempo) } : {}),
     effects: effects.map((fx) => ({ type: fx.type, name: fx.name ?? fx.type, enabled: fx.enabled !== false, params: clone(fx.params) })),
-    modules: modules.map((m) => ({
-      ...serializeModule(m, stoppedByTransport),
-      sends: (m.sends ?? []).map((s) => ({ fx: index.has(s.fx) ? index.get(s.fx) : null, level: s.level })),
-    })),
+    ...(buses?.length
+      ? { buses: buses.map((b) => ({ name: b.name, volume: b.volume ?? 1, pan: b.pan ?? 0, muted: b.muted === true, effects: insertsOf(b.chain) })) }
+      : {}),
+    ...(masterVolume !== DEFAULT_MASTER_VOLUME || masterInserts.length ? { master: { volume: masterVolume, effects: masterInserts } } : {}),
+    modules: modules.map((m) => {
+      const busSends = (m.busSends ?? []).map((s) => ({ bus: busIndex.has(s.bus) ? busIndex.get(s.bus) : null, level: s.level ?? 0 }));
+      return {
+        ...serializeModule(m, stoppedByTransport),
+        sends: (m.sends ?? []).map((s) => ({ fx: index.has(s.fx) ? index.get(s.fx) : null, level: s.level })),
+        ...(busSends.every(emptyBusSend) ? {} : { busSends }),
+        ...(m.muted === true ? { muted: true } : {}),
+      };
+    }),
     // Members are saved as positions in `modules`, so the scene does not depend on module ids.
     ...(seq
       ? {
@@ -145,9 +167,10 @@ function cleanModuleParams(type, p) {
 
 /**
  * One module from untrusted data, or null when it is not an object or of an unknown type.
- * `fxRemap` turns saved effect positions into positions of the scene being built; without one every send is empty.
+ * `fxRemap` / `busRemap` turn saved effect / bus positions into positions of the scene being built; without one every such send
+ * is empty. `busSends` and `muted` are left out when they are the defaults (all bus sends empty, not muted), as serializeScene does.
  */
-export function cleanModule(m, fxRemap = new Map()) {
+export function cleanModule(m, fxRemap = new Map(), busRemap = new Map()) {
   if (!isObj(m) || !MODULE_TYPES.includes(m.type)) return null;
   const given = Array.isArray(m.sends) ? m.sends.slice(0, SLOTS) : [];
   const sends = Array.from({ length: SLOTS }, (_, s) => {
@@ -155,6 +178,14 @@ export function cleanModule(m, fxRemap = new Map()) {
     return {
       fx: Number.isInteger(x.fx) && fxRemap.has(x.fx) ? fxRemap.get(x.fx) : null,
       level: isNum(x.level) ? clampLevel(x.level) : DEFAULT_SEND_LEVEL,
+    };
+  });
+  const givenBus = Array.isArray(m.busSends) ? m.busSends.slice(0, BUS_SLOTS) : [];
+  const busSends = Array.from({ length: BUS_SLOTS }, (_, s) => {
+    const x = isObj(givenBus[s]) ? givenBus[s] : {};
+    return {
+      bus: Number.isInteger(x.bus) && busRemap.has(x.bus) ? busRemap.get(x.bus) : null,
+      level: isNum(x.level) ? clampLevel(x.level) : 0,
     };
   });
   return {
@@ -165,7 +196,38 @@ export function cleanModule(m, fxRemap = new Map()) {
     pan: isNum(m.pan) ? clampPan(m.pan) : 0,
     running: typeof m.running === 'boolean' ? m.running : true,
     sends,
+    ...(busSends.every(emptyBusSend) ? {} : { busSends }),
+    ...(m.muted === true ? { muted: true } : {}),
   };
+}
+
+/** One effect (scene effect or insert) from untrusted data, or null when it is not an object of a known type. */
+function cleanEffect(e) {
+  if (!isObj(e) || !FX_TYPES.includes(e.type)) return null;
+  const params = {};
+  if (isObj(e.params)) {
+    for (const [k, v] of Object.entries(e.params)) {
+      const n = clampFxParam(e.type, k, v);
+      if (n !== null) params[k] = n;
+    }
+  }
+  return { type: e.type, name: cleanName(e.name, e.type), enabled: typeof e.enabled === 'boolean' ? e.enabled : true, params };
+}
+
+/** An insert chain from untrusted data: at most MAX_INSERTS effects of known types; `where` names it in `problems`. */
+function cleanInserts(raw, where, problems) {
+  const out = [];
+  if (!Array.isArray(raw)) return out;
+  for (const [i, e] of raw.entries()) {
+    if (out.length >= MAX_INSERTS) {
+      problems.push(`${where}: only the first ${MAX_INSERTS} inserts are used`);
+      break;
+    }
+    const clean = cleanEffect(e);
+    if (clean) out.push(clean);
+    else problems.push(`${where} insert ${i + 1}: unknown type`);
+  }
+  return out;
 }
 
 /** Normalizes untrusted scene data; unusable parts are dropped and reported in `problems`. */
@@ -182,20 +244,43 @@ export function validateScene(data) {
       effectsCapped = true;
       return;
     }
-    if (!isObj(e) || !FX_TYPES.includes(e.type)) {
+    const clean = cleanEffect(e);
+    if (!clean) {
       problems.push(`effect ${i + 1}: unknown type`);
       return;
     }
-    const params = {};
-    if (isObj(e.params)) {
-      for (const [k, v] of Object.entries(e.params)) {
-        const n = clampFxParam(e.type, k, v);
-        if (n !== null) params[k] = n;
-      }
-    }
     remap.set(i, effects.length);
-    effects.push({ type: e.type, name: cleanName(e.name, e.type), enabled: typeof e.enabled === 'boolean' ? e.enabled : true, params });
+    effects.push(clean);
   });
+
+  const busRemap = new Map(); // saved bus position -> position after cleaning
+  const buses = [];
+  if (data.buses !== undefined && !Array.isArray(data.buses)) problems.push('buses: nothing usable in them');
+  const rawBuses = Array.isArray(data.buses) ? data.buses : [];
+  if (rawBuses.length > MAX_BUSES) problems.push(`only the first ${MAX_BUSES} buses are used`);
+  rawBuses.slice(0, MAX_BUSES).forEach((b, i) => {
+    if (!isObj(b)) {
+      problems.push(`bus ${i + 1}: not a bus`);
+      return;
+    }
+    busRemap.set(i, buses.length);
+    buses.push({
+      name: cleanName(b.name, `bus ${String.fromCharCode(65 + buses.length)}`),
+      volume: isNum(b.volume) ? clampVolume(b.volume) : 1,
+      pan: isNum(b.pan) ? clampPan(b.pan) : 0,
+      muted: b.muted === true,
+      effects: cleanInserts(b.effects, `bus ${i + 1}`, problems),
+    });
+  });
+
+  let master = null;
+  if (data.master !== undefined) {
+    if (!isObj(data.master)) problems.push('master: nothing usable in it');
+    const raw = isObj(data.master) ? data.master : {};
+    const volume = isNum(raw.volume) ? clampVolume(raw.volume) : DEFAULT_MASTER_VOLUME;
+    const inserts = cleanInserts(raw.effects, 'master', problems);
+    if (volume !== DEFAULT_MASTER_VOLUME || inserts.length) master = { volume, effects: inserts };
+  }
 
   const modules = [];
   const moduleRemap = new Map(); // saved module position -> position after cleaning
@@ -206,7 +291,7 @@ export function validateScene(data) {
       modulesCapped = true;
       return;
     }
-    const clean = cleanModule(m, remap);
+    const clean = cleanModule(m, remap, busRemap);
     if (!clean) {
       problems.push(`module ${i + 1}: unknown type`);
       return;
@@ -218,7 +303,10 @@ export function validateScene(data) {
   if (!effects.length && !modules.length) return { scene: null, problems: [...problems, 'scene is empty'] };
   const sequence = data.sequence === undefined ? null : cleanSequence(data.sequence, moduleRemap, problems);
   const tempo = isObj(data.tempo) ? cleanTempo(data.tempo) : null; // older scenes have none
-  return { scene: { version: 1, effects, modules, ...(sequence ? { sequence } : {}), ...(tempo ? { tempo } : {}) }, problems };
+  return {
+    scene: { version: 1, effects, ...(buses.length ? { buses } : {}), ...(master ? { master } : {}), modules, ...(sequence ? { sequence } : {}), ...(tempo ? { tempo } : {}) },
+    problems,
+  };
 }
 
 const FACTORIES = { melodic: createMelodicModule, rhythmic: createRhythmicModule, drone: createDroneModule, synth: createSynthModule };
@@ -241,10 +329,10 @@ function applyParams(m, params) {
 
 /**
  * Builds one module from cleaned data (see cleanModule) and adds it to the engine: parameters, name, volume, pan,
- * sends (`fxs` are the effects built so far, by saved position) and the running state. A module that cannot be finished
- * is removed again and the error is thrown. The caller adds the panel.
+ * sends (`fxs` are the effects built so far, by saved position), bus sends (`buses` likewise), mute and the running state.
+ * A module that cannot be finished is removed again and the error is thrown. The caller adds the panel.
  */
-export function addModuleFromData(engine, e, { fxs = [], stopped = false } = {}) {
+export function addModuleFromData(engine, e, { fxs = [], buses = [], stopped = false } = {}) {
   const m = FACTORIES[e.type]();
   applyParams(m, e.params);
   m.name = e.name;
@@ -253,6 +341,8 @@ export function addModuleFromData(engine, e, { fxs = [], stopped = false } = {})
     engine.setVolume(m, e.volume);
     engine.setPan(m, e.pan);
     e.sends.forEach((s, slot) => engine.setSend(m, slot, { fx: fxs[s.fx]?.id ?? null, level: s.level }));
+    (e.busSends ?? []).forEach((s, slot) => engine.setBusSend(m, slot, { bus: buses[s.bus]?.id ?? null, level: s.level }));
+    if (e.muted) engine.setMuted(m, true);
     if (!e.running || stopped) engine.setRunning(m, false); // not toggle: a module registered while [stop all] is active is stopped already
   } catch (err) {
     try { engine.removeModule(m.id); } catch { /* already gone */ }
@@ -261,9 +351,27 @@ export function addModuleFromData(engine, e, { fxs = [], stopped = false } = {})
   return m;
 }
 
+/** Adds saved inserts to an insert chain; one that cannot be built is skipped and reported as `${where} insert N (type)`. */
+function addInserts(chain, inserts, where, skipped) {
+  inserts.forEach((e, i) => {
+    let item = null;
+    try {
+      item = chain.add(e.type, e.params);
+      item.name = e.name;
+      if (!e.enabled) chain.setEnabled(item.id, false);
+    } catch {
+      if (item) {
+        try { chain.remove(item.id); } catch { /* already gone */ }
+      }
+      skipped.push(`${where} insert ${i + 1} (${e.type})`);
+    }
+  });
+}
+
 /**
  * Replaces the current setup with a validated scene.
- * `ui` = { clear(), addFxPanel(fx), addModulePanel(m), addSequencePanel?(sequence) }; clear() must remove every module, effect and the sequence.
+ * `ui` = { clear(), addFxPanel(fx), addModulePanel(m), addBusPanel?(bus), addSequencePanel?(sequence) }; clear() must remove every
+ * module, effect, bus and the sequence, and reset the master (volume 0.8, no inserts).
  * `stopped` builds every module switched off, to be started by hand.
  * Parts that fail to build are skipped (and reported), never left half-built.
  */
@@ -290,11 +398,40 @@ export function applyScene(engine, scene, ui, { stopped = false } = {}) {
     }
   });
 
+  const buses = (scene.buses ?? []).map((b, i) => {
+    let bus = null;
+    try {
+      bus = engine.addBus(b.name);
+      engine.setBusVolume(bus, b.volume);
+      engine.setBusPan(bus, b.pan);
+      if (b.muted) engine.setBusMute(bus, true);
+      addInserts(bus.chain, b.effects, `bus ${i + 1}`, skipped);
+      ui.addBusPanel?.(bus);
+      return bus;
+    } catch {
+      if (bus) {
+        try { engine.removeBus(bus.id); } catch { /* already gone */ }
+      }
+      skipped.push(`bus ${i + 1} (${b.name})`);
+      return null;
+    }
+  });
+
+  // A scene without a master has the default one, which clear() left.
+  if (scene.master) {
+    try {
+      engine.setMasterVolume(scene.master.volume);
+      addInserts(engine.masterBus.chain, scene.master.effects, 'master', skipped);
+    } catch {
+      skipped.push('master');
+    }
+  }
+
   const built = []; // scene module position -> id of the module that was built (undefined when it failed)
   scene.modules.forEach((e, i) => {
     let m = null;
     try {
-      m = addModuleFromData(engine, e, { fxs, stopped });
+      m = addModuleFromData(engine, e, { fxs, buses, stopped });
       ui.addModulePanel(m);
       built[i] = m.id;
     } catch {
