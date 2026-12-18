@@ -13,7 +13,7 @@ function setup(t) {
   const addModule = () => {
     const m = { id: nextId++ };
     const mix = connectMix(ctx, { connect: (x) => x }, master);
-    const pan = ctx.nodes.filter((n) => n.kind === 'pan').at(-1);
+    const pan = ctx.nodes.filter((n) => n.kind === 'gain').at(-1); // the mute node the sends hang off
     routing.attach(m, mix);
     return { m, pan, sendGains: () => pan.connections.filter((n) => n !== master) };
   };

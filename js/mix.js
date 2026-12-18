@@ -16,24 +16,26 @@ export function clampLevel(v) {
   return Number.isFinite(n) ? Math.min(1, Math.max(0, n)) : 0;
 }
 
-/** Wires `out` -> volume -> pan -> `destination`; changes are ramped, never jumps. */
+/** Wires `out` -> volume -> pan -> mute -> `destination`; changes are ramped, never jumps. */
 export function connectMix(ctx, out, destination) {
   const volume = ctx.createGain();
   const pan = ctx.createStereoPanner();
+  const mute = ctx.createGain();
   volume.gain.value = 1;
   pan.pan.value = 0;
-  out.connect(volume).connect(pan).connect(destination);
-  // a meter tap after pan: what the module really adds to the mix
+  mute.gain.value = 1;
+  out.connect(volume).connect(pan).connect(mute).connect(destination);
+  // a meter tap after mute: what the module really adds to the mix
   const meter = ctx.createAnalyser ? ctx.createAnalyser() : null;
   let buf = null;
   if (meter) {
     meter.fftSize = 512;
-    pan.connect(meter);
+    mute.connect(meter);
     buf = new Float32Array(meter.fftSize);
   }
   const sends = new Set();
   return {
-    /** RMS of the signal after volume and pan, 0..1 (0 without an analyser). */
+    /** RMS of the signal after volume, pan and mute, 0..1 (0 without an analyser). */
     level() {
       if (!meter) return 0;
       meter.getFloatTimeDomainData(buf);
@@ -43,17 +45,19 @@ export function connectMix(ctx, out, destination) {
     },
     setVolume: (v) => volume.gain.setTargetAtTime(clampVolume(v), ctx.currentTime, RAMP),
     setPan: (v) => pan.pan.setTargetAtTime(clampPan(v), ctx.currentTime, RAMP),
-    /** Taps the signal after pan into `dest`; starts silent. */
+    /** Ramps the mute gain: silence the module without touching its volume. */
+    setMute: (on) => mute.gain.setTargetAtTime(on ? 0 : 1, ctx.currentTime, RAMP),
+    /** Taps the signal after mute into `dest`; starts silent. */
     send(dest) {
       const gain = ctx.createGain();
       gain.gain.value = 0;
-      pan.connect(gain);
+      mute.connect(gain);
       gain.connect(dest);
       const s = {
         setLevel: (v) => gain.gain.setTargetAtTime(clampLevel(v), ctx.currentTime, RAMP),
         disconnect() {
           if (!sends.delete(s)) return; // already gone; a second disconnect(dest) throws in real Web Audio
-          pan.disconnect(gain);
+          mute.disconnect(gain);
           gain.disconnect();
         },
       };
@@ -64,6 +68,7 @@ export function connectMix(ctx, out, destination) {
       for (const s of [...sends]) s.disconnect();
       volume.disconnect();
       pan.disconnect();
+      mute.disconnect();
       meter?.disconnect();
     },
   };

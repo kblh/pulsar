@@ -24,7 +24,7 @@ test('clamps', () => {
   assert.equal(clampPan(NaN), 0);
 });
 
-test('connectMix wires out -> volume -> pan -> destination', () => {
+test('connectMix wires out -> volume -> pan -> mute -> destination', () => {
   const ctx = stubCtx();
   const out = { connections: [], connect(x) { out.connections.push(x); return x; } };
   const dest = { name: 'master' };
@@ -33,7 +33,9 @@ test('connectMix wires out -> volume -> pan -> destination', () => {
   assert.equal(vol.name, 'gain');
   const pan = vol.connections[0];
   assert.equal(pan.name, 'pan');
-  assert.equal(pan.connections[0], dest);
+  const mute = pan.connections[0];
+  assert.equal(mute.name, 'gain');
+  assert.equal(mute.connections[0], dest);
   assert.ok(mix);
 });
 
@@ -43,7 +45,7 @@ test('setVolume and setPan clamp and ramp instead of jumping', () => {
   let vol, pan;
   const dest = {};
   const origGain = ctx.createGain, origPan = ctx.createStereoPanner;
-  ctx.createGain = () => (vol = origGain());
+  ctx.createGain = () => { const g = origGain(); vol ??= g; return g; };
   ctx.createStereoPanner = () => (pan = origPan());
   const mix = connectMix(ctx, out, dest);
   mix.setVolume(5);
@@ -53,16 +55,17 @@ test('setVolume and setPan clamp and ramp instead of jumping', () => {
   for (const c of [...vol.gain.calls, ...pan.pan.calls]) assert.ok(c[0] === 'target' || c[0] === 'value');
 });
 
-test('disconnect disconnects both nodes', () => {
+test('disconnect disconnects all nodes', () => {
   const ctx = stubCtx();
-  let vol, pan;
+  let vol, pan, mute;
   const og = ctx.createGain, op = ctx.createStereoPanner;
-  ctx.createGain = () => (vol = og());
+  ctx.createGain = () => { const g = og(); if (vol) mute ??= g; else vol = g; return g; };
   ctx.createStereoPanner = () => (pan = op());
   const mix = connectMix(ctx, { connect: (x) => x }, {});
   mix.disconnect();
   assert.equal(vol.disconnected, 1);
   assert.equal(pan.disconnected, 1);
+  assert.equal(mute.disconnected, 1);
 });
 
 import { stubCtx as richCtx } from './helpers/stub-ctx.js';
@@ -75,13 +78,13 @@ test('clampLevel defaults to silence for bad input', () => {
   assert.equal(clampLevel('0.5'), 0.5);
 });
 
-test('send taps after pan, starts silent and ramps its level', () => {
+test('send taps after mute, starts silent and ramps its level', () => {
   const ctx = richCtx();
   const mix = connectMix(ctx, { connect: (x) => x }, { name: 'master' });
-  const pan = ctx.nodes.find((n) => n.kind === 'pan');
+  const mute = ctx.nodes.filter((n) => n.kind === 'gain')[1];
   const dest = { name: 'fx' };
   const send = mix.send(dest);
-  const gain = pan.connections.at(-1);
+  const gain = mute.connections.at(-1);
   assert.equal(gain.kind, 'gain');
   assert.ok(gain.connections.includes(dest));
   assert.deepEqual(gain.gain.calls, [['value', 0]]);
@@ -99,7 +102,7 @@ test('mix.disconnect disconnects sends too', () => {
   const mix = connectMix(ctx, { connect: (x) => x }, {});
   mix.send({});
   mix.send({});
-  const sendGains = ctx.nodes.filter((n) => n.kind === 'gain').slice(1);
+  const sendGains = ctx.nodes.filter((n) => n.kind === 'gain').slice(2);
   mix.disconnect();
   assert.equal(sendGains.length, 2);
   for (const g of sendGains) assert.ok(g.disconnected >= 1);
@@ -108,7 +111,7 @@ test('mix.disconnect disconnects sends too', () => {
 test('disconnecting a send twice is safe (real Web Audio throws on a second disconnect(dest))', () => {
   const ctx = richCtx();
   const mix = connectMix(ctx, { connect: (x) => x }, {});
-  const pan = ctx.nodes.find((n) => n.kind === 'pan');
+  const pan = ctx.nodes.filter((n) => n.kind === 'gain')[1]; // the mute node the sends hang off
   const connected = new Set();
   pan.connect = (x) => { connected.add(x); return x; };
   pan.disconnect = (x) => {
@@ -120,4 +123,24 @@ test('disconnecting a send twice is safe (real Web Audio throws on a second disc
   const again = mix.send({});
   again.disconnect();
   assert.doesNotThrow(() => mix.disconnect());
+});
+
+test('setMute ramps the mute gain to 0 and 1', () => {
+  const ctx = richCtx();
+  const mix = connectMix(ctx, { connect: (x) => x }, {});
+  const mute = ctx.nodes.filter((n) => n.kind === 'gain')[1];
+  mix.setMute(true);
+  assert.deepEqual(mute.gain.calls.at(-1).slice(0, 2), ['target', 0]);
+  mix.setMute(false);
+  assert.deepEqual(mute.gain.calls.at(-1).slice(0, 2), ['target', 1]);
+});
+
+test('a send gain hangs off mute, not pan', () => {
+  const ctx = richCtx();
+  const mix = connectMix(ctx, { connect: (x) => x }, {});
+  const pan = ctx.nodes.find((n) => n.kind === 'pan');
+  const mute = ctx.nodes.filter((n) => n.kind === 'gain')[1];
+  const gain = (mix.send({}), mute.connections.at(-1));
+  assert.ok(gain && gain !== pan);
+  assert.ok(!pan.connections.includes(gain));
 });
