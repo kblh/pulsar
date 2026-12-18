@@ -35,6 +35,13 @@ export function createSectionNav({ scroller, head, groups }) {
       if (i === at) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current');
     });
     scroller.scrollTop = 0;
+    // a row wider than the screen scrolls by itself (never the card): bring the chosen tab to its middle
+    const b = buttons[at];
+    if (node.scrollWidth > node.clientWidth && b.getBoundingClientRect) {
+      const row = node.getBoundingClientRect();
+      const box = b.getBoundingClientRect();
+      node.scrollLeft += box.left - row.left - (row.width - box.width) / 2;
+    }
   }
   node.hidden = groups.length < 2;
   select(0);

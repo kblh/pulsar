@@ -142,7 +142,9 @@ header.bar button { min-height: 44px; min-width: 44px; color: var(--accent); }
   .card.open .section-nav:not([hidden]) { display: flex; justify-content: space-around; flex: 1 1 100%; order: 20; }
   .card.open .group:not(.active-tab) { display: none; }
 }
-.section-btn { flex: 1 1 0; min-height: 44px; color: var(--dim); border-bottom: 2px solid transparent; }
+.section-nav { min-width: 0; max-width: 100%; overflow-x: auto; scrollbar-width: none; } /* many tabs scroll inside the row, never widen the card */
+.section-nav::-webkit-scrollbar { display: none; }
+.section-btn { flex: 1 0 44px; min-height: 44px; color: var(--dim); border-bottom: 2px solid transparent; }
 .section-btn[aria-selected=true] { color: var(--accent); border-bottom-color: var(--accent); text-shadow: 0 0 8px var(--glow); }
 .card-head button { min-width: 44px; min-height: 44px; }
 .card-close { font-size: 22px; line-height: 1; }
