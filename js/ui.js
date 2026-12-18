@@ -5,6 +5,7 @@ import { createRhythmCircle } from './rhythm-circle.js';
 import { BUILT_IN_RHYTHMS, createRhythmStore } from './rhythm-store.js';
 import { DRUM_SOUNDS } from './synth.js';
 import { createKeyboard } from './keyboard.js';
+import { createTonnetz } from './tonnetz.js';
 import { createCircle } from './circle.js';
 import { WAVES, ROOTS } from './options.js';
 import { cleanName, NAME_MAX, serializeModule, cloneModuleData, addModuleFromData, MAX_MODULES, MAX_EFFECTS } from './scene.js';
@@ -391,24 +392,42 @@ function rootPicker(m) {
 
 /** The live synth: pads to play, three oscillators, an envelope and a scale. */
 const PAD_LAYOUT_KEY = 'pulsar.padLayout';
-const padLayoutOptions = [{ value: 'grid', label: 'grid', icon: 'grid' }, { value: 'keys', label: 'keys', icon: 'keys' }, { value: 'kalimba', label: 'kalimba', icon: 'kalimba' }];
+const padLayoutOptions = [{ value: 'grid', label: 'grid', icon: 'grid' }, { value: 'keys', label: 'keys', icon: 'keys' }, { value: 'kalimba', label: 'kalimba', icon: 'kalimba' }, { value: 'tonnetz', label: 'tonnetz', icon: 'tonnetz' }];
 
 function synthControls(m, live) {
   let padLayout = 'grid';
   try {
     const saved = window.localStorage.getItem(PAD_LAYOUT_KEY);
-    if (saved === 'kalimba' || saved === 'keys') padLayout = saved;
+    if (saved === 'kalimba' || saved === 'keys' || saved === 'tonnetz') padLayout = saved;
   } catch { /* no storage */ }
+  let layoutNow = padLayout;
   const pads = createPlayPads({
     label: (i) => midiName(m.padNote(i)),
     role: (i) => m.padRole(i),
-    layout: padLayout,
-    keysActive: () => m.running, // the active synth is played from the computer keyboard on the main page too
+    layout: padLayout === 'tonnetz' ? 'grid' : padLayout,
+    keysActive: () => m.running && layoutNow !== 'tonnetz', // the active synth is played from the computer keyboard on the main page too
     onDown: (i) => m.noteOn(i),
     onUp: (i) => m.noteOff(i),
     onSlide: (from, to) => m.slide(from, to),
   });
-  live.push({ update: () => { pads.setLabels(); if (!m.running) pads.releaseAll(); } });
+  // the tonnetz is a layout of its own: circles play a note, triangles a chord (from the scale's root note, one octave up from the octave knob)
+  const tonnetz = createTonnetz({
+    root: () => m.padNote(0),
+    name: midiName,
+    onDown: (id, midis) => m.noteOnMidis(id, midis),
+    onUp: (id) => m.noteOff(id),
+    onSlide: (from, to, midis) => m.slideMidis(from, to, midis),
+  });
+  const showLayout = () => {
+    pads.node.style.display = layoutNow === 'tonnetz' ? 'none' : ''; // not [hidden]: the grid's display wins over it
+    tonnetz.node.style.display = layoutNow === 'tonnetz' ? '' : 'none';
+  };
+  showLayout();
+  live.push({ update: () => {
+    pads.setLabels();
+    if (layoutNow === 'tonnetz') tonnetz.setLabels();
+    if (!m.running) { pads.releaseAll(); tonnetz.releaseAll(); }
+  } });
   const envelope = createEnvelopeEditor({
     env: m.params.env,
     onChange: (partial) => {
@@ -421,10 +440,16 @@ function synthControls(m, live) {
   return [
     group('play',
       el('div', { className: 'play-layout' }, seg(padLayoutOptions, padLayout, 'pad layout', (v) => {
-        pads.setLayout(v);
+        pads.releaseAll();
+        tonnetz.releaseAll();
+        layoutNow = v;
+        if (v !== 'tonnetz') pads.setLayout(v);
+        showLayout();
+        if (v === 'tonnetz') tonnetz.setLabels();
         try { window.localStorage.setItem(PAD_LAYOUT_KEY, v); } catch { /* no storage */ }
       })),
       pads.node,
+      tonnetz.node,
       Object.assign(knobs(
         paramKnob('octave', m, 'octave', { min: -2, max: 2, step: 1, format: (v) => (v > 0 ? `+${v}` : String(v)), defaultValue: 0 }),
         paramKnob('portamento', m, 'glide', { min: 0, max: 0.15, step: 0.005, format: (v) => (v === 0 ? 'off' : `${Math.round(v * 1000)} ms`), defaultValue: 0 }),

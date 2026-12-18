@@ -6,7 +6,7 @@ const NAMES = [
   'check', 'clock', 'clone', 'close', 'dice', 'down', 'drum', 'envelope', 'evolve', 'export', 'fx', 'grid', 'grip',
   'import', 'kalimba', 'keys', 'list', 'load', 'menu', 'metronome', 'mute', 'new', 'next', 'note', 'osc',
   'pads', 'play', 'plus', 'prev', 'rename', 'rhythm', 'save', 'scale', 'sends', 'sound', 'stop', 'theme',
-  'touch', 'trash', 'up', 'use', 'wave',
+  'tonnetz', 'touch', 'trash', 'up', 'use', 'wave',
 ];
 
 test('the icon set has exactly the agreed names', () => {

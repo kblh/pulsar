@@ -358,6 +358,34 @@ export function createSynthModule(overrides = {}) {
     voices.set(to, v);
     v.glideTo(midiToFreq(m.padNote(to)), m.params.glide);
   };
+  // Free-pitch playing (the tonnetz): `id` is any key, `midis` one note or a chord (a chord's voices share the level of one note's).
+  m.noteOnMidis = (id, midis) => {
+    if (!audio || m.disposed || !m.running || !Array.isArray(midis) || midis.length < 1 || midis.length > 6) return;
+    voices.get(id)?.release();
+    if (voices.size >= PADS * 2) return;
+    const peak = 0.5 / Math.sqrt(midis.length);
+    const vs = midis.map((n) => startVoice(audio.ctx, audio.dest, { freq: midiToFreq(clamp(n, 0, 127)), oscs: m.params.oscs, env: m.params.env, peak }));
+    voices.set(id, vs.length === 1 ? vs[0] : {
+      release: () => vs.forEach((v) => v.release()),
+      glideAll: (freqs, seconds) => vs.forEach((v, i) => v.glideTo(freqs[i], seconds)),
+      size: vs.length,
+    });
+  };
+  // A finger sliding to another circle or triangle: with portamento the held notes glide to the new ones (a chord to a chord), else new notes.
+  m.slideMidis = (from, to, midis) => {
+    const v = voices.get(from);
+    const fits = v && (v.glideAll ? v.size === midis.length : midis.length === 1);
+    if (!fits || m.params.glide <= 0 || voices.has(to)) {
+      m.noteOff(from);
+      m.noteOnMidis(to, midis);
+      return;
+    }
+    voices.delete(from);
+    voices.set(to, v);
+    const freqs = midis.map((n) => midiToFreq(clamp(n, 0, 127)));
+    if (v.glideAll) v.glideAll(freqs, m.params.glide);
+    else v.glideTo(freqs[0], m.params.glide);
+  };
   m.releaseAll = () => {
     for (const v of voices.values()) v.release();
     voices.clear();

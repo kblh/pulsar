@@ -326,6 +326,20 @@ input[type=range] { flex: 1 1 8ch; accent-color: var(--accent); padding: 0; }
 /* the root of the scale is tinted, the fifth less so */
 .play-pad[data-role=root] { background: color-mix(in srgb, var(--accent) 28%, transparent); color: var(--fg); }
 .play-pad[data-role=fifth] { background: color-mix(in srgb, var(--accent) 12%, transparent); }
+/* the tonnetz: circles (one note) and triangles (a chord) on a lattice; minor triangles dimmer than major ones */
+.tonnetz { display: block; width: 100%; max-width: 380px; margin: 0 auto; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; touch-action: none; }
+.tonnetz g { outline: none; cursor: pointer; }
+.tonnetz .tn-tri polygon { fill: color-mix(in srgb, var(--accent) 10%, transparent); stroke: var(--line); stroke-width: 1.5; stroke-linejoin: round; }
+.tonnetz .tn-tri.major polygon { fill: color-mix(in srgb, var(--accent) 22%, transparent); }
+.tonnetz .tn-node circle { fill: var(--bg); stroke: var(--line); stroke-width: 2; }
+.tonnetz .tn-node text { fill: var(--dim); font-size: 13px; pointer-events: none; }
+.tonnetz .tn-node[data-role=root] circle { fill: color-mix(in srgb, var(--accent) 28%, var(--bg)); stroke: var(--accent); }
+.tonnetz .tn-node[data-role=root] text { fill: var(--fg); }
+.tonnetz .tn-node[data-role=fifth] circle { fill: color-mix(in srgb, var(--accent) 12%, var(--bg)); }
+.tonnetz g.down polygon { fill: color-mix(in srgb, var(--accent) 55%, transparent); stroke: var(--accent); }
+.tonnetz g.down circle { fill: color-mix(in srgb, var(--accent) 55%, var(--bg)); stroke: var(--accent); }
+.tonnetz g.down text { fill: var(--fg); }
+.tonnetz g:focus-visible polygon, .tonnetz g:focus-visible circle { stroke: var(--accent); stroke-width: 3; }
 /* the kalimba layout: tines of different lengths standing on a baseline, the longest in the middle */
 .play-pads.kalimba {
   display: flex; align-items: flex-end; gap: 4px; height: 200px; width: 100%;

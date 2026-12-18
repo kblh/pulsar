@@ -115,3 +115,34 @@ test('with portamento a slide from pad to pad glides the held note instead of pl
   assert.ok(log.filter((r) => r[0] === 'start').length > started);
   assert.deepEqual([...m.state.held.keys()], [3]);
 });
+
+test('noteOnMidis plays a note or a chord by key, noteOff lets it go, slideMidis glides a chord to a chord', () => {
+  const m = createSynthModule({ glide: 0.1 });
+  const log = [];
+  const ctx = {
+    currentTime: 0,
+    createGain: () => ({ gain: { value: 1, setValueAtTime() {}, linearRampToValueAtTime() {}, cancelScheduledValues() {}, setTargetAtTime() {} }, connect(n) { return n; }, disconnect() {} }),
+    createOscillator: () => ({
+      frequency: { value: 0, cancelScheduledValues() {}, setValueAtTime() {}, exponentialRampToValueAtTime: () => log.push('ramp') },
+      detune: {}, connect(n) { return n; }, disconnect() {}, start: () => log.push('start'), stop() {},
+    }),
+  };
+  m.attach(ctx, {});
+  m.start();
+  m.noteOnMidis('t', [60, 64, 67]);
+  assert.equal(m.state.held.size, 1);
+  m.noteOnMidis('n', [60]);
+  assert.equal(m.state.held.size, 2);
+  const started = log.filter((x) => x === 'start').length;
+  m.slideMidis('t', 't2', [62, 65, 69]); // chord -> chord of the same size: the same voices glide
+  assert.equal(log.filter((x) => x === 'start').length, started);
+  assert.ok(log.includes('ramp'));
+  assert.ok(m.state.held.has('t2') && !m.state.held.has('t'));
+  m.slideMidis('n', 'n2', [62, 65]); // one voice -> two notes: new notes instead
+  assert.ok(log.filter((x) => x === 'start').length > started);
+  assert.ok(m.state.held.has('n2') && !m.state.held.has('n'));
+  m.noteOff('t2');
+  assert.ok(!m.state.held.has('t2'));
+  m.noteOnMidis('x', []); // nothing to play
+  assert.ok(!m.state.held.has('x'));
+});
