@@ -25,23 +25,24 @@ export function createInsertChain(ctx, input, output) {
 
   const ramp = (g, v) => g.gain.setTargetAtTime(v, ctx.currentTime, RAMP / 4);
 
-  function stageOf(item) {
+  function stageOf(item, silent = false) {
     let s = stages.get(item.id);
     if (!s) {
       s = { inG: ctx.createGain(), outG: ctx.createGain(), tail: 0 };
+      if (silent) s.outG.gain.value = 0; // born inside a gate: comes in with the ramp, not with a jump
       stages.set(item.id, s);
     }
     return s;
   }
 
-  function rebuild() {
+  function rebuild(afterGate = false) {
     input.disconnect(first);
     for (const s of stages.values()) { s.inG.disconnect(); s.outG.disconnect(); }
     for (const [id] of [...stages]) {
       if (!items.some((i) => i.id === id)) stages.delete(id); // removed during the gate: already silent
     }
     for (const it of items) {
-      const s = stageOf(it);
+      const s = stageOf(it, afterGate);
       s.inG.connect(s.outG);
       s.inG.connect(it.fx.input);
       it.fx.output.connect(s.outG);
@@ -72,7 +73,7 @@ export function createInsertChain(ctx, input, output) {
   function settle() {
     timer = null;
     gated = false;
-    if (items.length) rebuild(); else goEmpty();
+    if (items.length) rebuild(true); else goEmpty();
   }
 
   /** Ramp every stage output to silence, then rewire in `items` order. Calls inside the window share one rewire. */

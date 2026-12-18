@@ -215,3 +215,17 @@ test('emptying the chain while a gate is pending ramps the stages back up before
   t.mock.timers.tick(b.fx.tailMs() + 200);
   assert.equal(totalConnections(ctx), 1);
 });
+
+test('a stage added right after the chain was emptied inside a gate comes in with a ramp, not a jump', (t) => {
+  const { ctx, chain, settle } = setup(t);
+  const a = chain.add('eq');
+  const b = chain.add('reverb');
+  settle();
+  chain.remove(a.id); // gate
+  chain.remove(b.id); // empty while the gate is pending
+  const c = chain.add('delay'); // within the window: the scene-load pattern
+  settle();
+  const outC = outOf(ctx, c);
+  assert.deepEqual(outC.gain.calls[0], ['value', 0], 'a fresh stage starts silent');
+  assert.deepEqual(outC.gain.calls.at(-1).slice(0, 2), ['target', 1], 'and ramps up');
+});
