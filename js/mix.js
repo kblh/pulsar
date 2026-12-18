@@ -16,6 +16,14 @@ export function clampLevel(v) {
   return Number.isFinite(n) ? Math.min(1, Math.max(0, n)) : 0;
 }
 
+/** RMS of an analyser's current time-domain frame, 0..1; `buf` is a reusable Float32Array of its fftSize. */
+export function rmsOf(analyser, buf) {
+  analyser.getFloatTimeDomainData(buf);
+  let sum = 0;
+  for (const x of buf) sum += x * x;
+  return Math.sqrt(sum / buf.length);
+}
+
 /** Wires `out` -> volume -> pan -> mute -> `destination`; changes are ramped, never jumps. */
 export function connectMix(ctx, out, destination) {
   const volume = ctx.createGain();
@@ -38,10 +46,7 @@ export function connectMix(ctx, out, destination) {
     /** RMS of the signal after volume, pan and mute, 0..1 (0 without an analyser). */
     level() {
       if (!meter) return 0;
-      meter.getFloatTimeDomainData(buf);
-      let sum = 0;
-      for (const x of buf) sum += x * x;
-      return Math.sqrt(sum / buf.length);
+      return rmsOf(meter, buf);
     },
     setVolume: (v) => volume.gain.setTargetAtTime(clampVolume(v), ctx.currentTime, RAMP),
     setPan: (v) => pan.pan.setTargetAtTime(clampPan(v), ctx.currentTime, RAMP),
