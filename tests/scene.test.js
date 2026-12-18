@@ -504,3 +504,12 @@ test('cloneModuleData keeps effect and bus sends by position, drops mute and ren
   assert.match(data.name, /copy$/);
   void addModuleFromData;
 });
+
+test('a master with the limiter off is saved, validated and kept; the default limiter is not written', () => {
+  const on = serializeScene({ ...routed(), master: { volume: 0.8, limiter: true, chain: fakeChain() } });
+  assert.ok(!('master' in on));
+  const off = serializeScene({ ...routed(), master: { volume: 0.8, limiter: false, chain: fakeChain() } });
+  assert.deepEqual(off.master, { volume: 0.8, effects: [], limiter: false });
+  const back = validateScene({ version: 1, effects: [], modules: [mod()], master: { limiter: false } }).scene;
+  assert.equal(back.master.limiter, false);
+});

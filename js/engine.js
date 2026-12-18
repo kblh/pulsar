@@ -32,6 +32,16 @@ export function createEngine() {
   const trim = ctx.createGain();
   trim.gain.value = 0.82;
   master.connect(limiter).connect(trim).connect(ctx.destination);
+  // The limiter can be switched off: a parallel plain path takes over (both ramped, so the switch does not click).
+  const bypass = ctx.createGain();
+  bypass.gain.value = 0;
+  master.connect(bypass).connect(ctx.destination);
+  let limiterOn = true;
+  const setLimiter = (on) => {
+    limiterOn = on !== false;
+    trim.gain.setTargetAtTime(limiterOn ? 0.82 : 0, ctx.currentTime, RAMP);
+    bypass.gain.setTargetAtTime(limiterOn ? 0 : 1, ctx.currentTime, RAMP);
+  };
   const masterMeter = ctx.createAnalyser ? ctx.createAnalyser() : null; // a tap after the master gain
   let masterBuf = null;
   if (masterMeter) {
@@ -47,6 +57,8 @@ export function createEngine() {
     get volume() { return masterVolume; },
     chain: masterChain,
     setVolume: setMasterVolume,
+    get limiter() { return limiterOn; },
+    setLimiter,
   };
   const modules = [];
   const tempo = createTempo();

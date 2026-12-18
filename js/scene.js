@@ -69,6 +69,7 @@ export function serializeScene({ modules, effects, stoppedByTransport = () => fa
   const seq = sequence?.toData();
   const masterVolume = master?.volume ?? DEFAULT_MASTER_VOLUME;
   const masterInserts = insertsOf(master?.chain);
+  const limiterOff = master?.limiter === false;
   return {
     version: 1,
     ...(tempo ? { tempo: cleanTempo(tempo) } : {}),
@@ -76,7 +77,7 @@ export function serializeScene({ modules, effects, stoppedByTransport = () => fa
     ...(buses?.length
       ? { buses: buses.map((b) => ({ name: b.name, volume: b.volume ?? 1, pan: b.pan ?? 0, muted: b.muted === true, effects: insertsOf(b.chain) })) }
       : {}),
-    ...(masterVolume !== DEFAULT_MASTER_VOLUME || masterInserts.length ? { master: { volume: masterVolume, effects: masterInserts } } : {}),
+    ...(masterVolume !== DEFAULT_MASTER_VOLUME || masterInserts.length || limiterOff ? { master: { volume: masterVolume, effects: masterInserts, ...(limiterOff ? { limiter: false } : {}) } } : {}),
     modules: modules.map((m) => {
       const busSends = (m.busSends ?? []).map((s) => ({ bus: busIndex.has(s.bus) ? busIndex.get(s.bus) : null, level: s.level ?? 0 }));
       return {
@@ -291,7 +292,8 @@ export function validateScene(data) {
     const raw = isObj(data.master) ? data.master : {};
     const volume = isNum(raw.volume) ? clampVolume(raw.volume) : DEFAULT_MASTER_VOLUME;
     const inserts = cleanInserts(raw.effects, 'master', problems);
-    if (volume !== DEFAULT_MASTER_VOLUME || inserts.length) master = { volume, effects: inserts };
+    const limiterOff = raw.limiter === false;
+    if (volume !== DEFAULT_MASTER_VOLUME || inserts.length || limiterOff) master = { volume, effects: inserts, ...(limiterOff ? { limiter: false } : {}) };
   }
 
   const modules = [];
@@ -433,6 +435,7 @@ export function applyScene(engine, scene, ui, { stopped = false } = {}) {
   if (scene.master) {
     try {
       engine.setMasterVolume(scene.master.volume);
+      engine.masterBus.setLimiter(scene.master.limiter !== false);
       addInserts(engine.masterBus.chain, scene.master.effects, 'master', skipped);
     } catch {
       skipped.push('master');

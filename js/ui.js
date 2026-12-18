@@ -853,6 +853,7 @@ export function mountUi({ engine, effectsEl, mixerEl = null, modulesEl, synthsEl
         if (mixer) mixer.removeBusPanel(bus.id); else engine.removeBus(bus.id);
       }
       engine.setMasterVolume(0.8);
+      engine.masterBus.setLimiter(true);
       for (const it of [...engine.masterBus.chain.items]) engine.masterBus.chain.remove(it.id);
     },
     addFxPanel,

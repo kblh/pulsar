@@ -1,4 +1,6 @@
 const RAMP = 0.02; // seconds; keeps slider moves free of zipper noise
+/** Voices are built with headroom (peaks around 0.5), so a module at full volume sat near -27 dB on the meter: this lifts it (+9.5 dB). */
+export const MODULE_GAIN = 3;
 
 export function clampVolume(v) {
   const n = Number(v);
@@ -29,7 +31,7 @@ export function connectMix(ctx, out, destination) {
   const volume = ctx.createGain();
   const pan = ctx.createStereoPanner();
   const mute = ctx.createGain();
-  volume.gain.value = 1;
+  volume.gain.value = MODULE_GAIN;
   pan.pan.value = 0;
   mute.gain.value = 1;
   out.connect(volume).connect(pan).connect(mute).connect(destination);
@@ -48,7 +50,7 @@ export function connectMix(ctx, out, destination) {
       if (!meter) return 0;
       return rmsOf(meter, buf);
     },
-    setVolume: (v) => volume.gain.setTargetAtTime(clampVolume(v), ctx.currentTime, RAMP),
+    setVolume: (v) => volume.gain.setTargetAtTime(clampVolume(v) * MODULE_GAIN, ctx.currentTime, RAMP),
     setPan: (v) => pan.pan.setTargetAtTime(clampPan(v), ctx.currentTime, RAMP),
     /** Ramps the mute gain: silence the module without touching its volume. */
     setMute: (on) => mute.gain.setTargetAtTime(on ? 0 : 1, ctx.currentTime, RAMP),

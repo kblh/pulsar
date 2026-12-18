@@ -158,3 +158,20 @@ test('a module added while a solo is active is muted; removing the soloed module
   assert.ok(audible(b));
   assert.ok(audible(late));
 });
+
+test('the limiter can be switched off: its path ramps to 0 and a plain path to 1, and back', (t) => {
+  const { engine } = setup(t, 1);
+  const [gain] = masterIn(engine).connections;
+  const limiter = gain.connections.find((n) => n.kind === 'compressor');
+  const [trim] = limiter.connections;
+  const bypass = gain.connections.find((n) => n.kind === 'gain');
+  assert.equal(engine.masterBus.limiter, true);
+  engine.masterBus.setLimiter(false);
+  assert.equal(engine.masterBus.limiter, false);
+  assert.equal(lastTarget(trim.gain), 0);
+  assert.equal(lastTarget(bypass.gain), 1);
+  assert.ok(bypass.connections.includes(engine.ctx.destination));
+  engine.masterBus.setLimiter(true);
+  assert.equal(lastTarget(trim.gain), 0.82);
+  assert.equal(lastTarget(bypass.gain), 0);
+});

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { clampVolume, clampPan, connectMix } from '../js/mix.js';
+import { clampVolume, clampPan, connectMix, MODULE_GAIN } from '../js/mix.js';
 
 function stubCtx() {
   const time = { t: 1 };
@@ -50,7 +50,7 @@ test('setVolume and setPan clamp and ramp instead of jumping', () => {
   const mix = connectMix(ctx, out, dest);
   mix.setVolume(5);
   mix.setPan(-9);
-  assert.deepEqual(vol.gain.calls.at(-1).slice(0, 2), ['target', 1]);
+  assert.deepEqual(vol.gain.calls.at(-1).slice(0, 2), ['target', MODULE_GAIN]);
   assert.deepEqual(pan.pan.calls.at(-1).slice(0, 2), ['target', -1]);
   for (const c of [...vol.gain.calls, ...pan.pan.calls]) assert.ok(c[0] === 'target' || c[0] === 'value');
 });

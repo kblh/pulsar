@@ -516,4 +516,5 @@ span.strip-name { color: var(--fg); }
 .reorder-head { display: flex; align-items: center; justify-content: center; gap: 2px; }
 .reorder-head .field-label { min-width: 7ch; text-align: center; }
 .insert-add-row { display: flex; justify-content: center; margin: 12px 0; }
+.limiter-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 8px 0; }
 .insert-add { text-align: center; text-align-last: center; }

@@ -185,7 +185,7 @@ export async function addInsert({ engine, chain, type, say }) {
  * The detail card of an insert chain (a bus or the master): a pedal per insert with its bypass switch, up / down and
  * remove, and an add select. It rebuilds itself whenever the chain's items change (an add, a move, a scene load).
  */
-function chainCard({ engine, chain, title, kind, nameEditor, actions = [], detail, say }) {
+function chainCard({ engine, chain, title, kind, nameEditor, actions = [], detail, say, extra = [] }) {
   const list = el('div', { className: 'inserts' });
   const add = el('select', { className: 'insert-add' });
   add.setAttribute('aria-label', 'add an insert');
@@ -201,7 +201,7 @@ function chainCard({ engine, chain, title, kind, nameEditor, actions = [], detai
   };
   const card = createCard({
     kind: `chain ${kind}`, title: title(), iconName: 'fx', nameEditor, actions, detail,
-    body: [el('div', { className: 'chain-body' }, list, el('div', { className: 'insert-add-row' }, add))],
+    body: [el('div', { className: 'chain-body' }, ...extra, list, el('div', { className: 'insert-add-row' }, add))],
   });
   let sig = null;
   let rows = [];
@@ -272,7 +272,9 @@ export function mountMixer({ engine, container, detail, say, nameEditor }) {
   let stripList = [];
   let sig = null;
 
-  const master = chainCard({ engine, chain: engine.masterBus.chain, title: () => 'master', kind: 'master', nameEditor: el('span', { textContent: 'master' }), detail, say });
+  const limiter = createSwitch({ label: 'limiter', on: engine.masterBus.limiter, onToggle: () => engine.masterBus.setLimiter(!engine.masterBus.limiter) });
+  const limiterRow = el('div', { className: 'limiter-row' }, el('span', { textContent: 'limiter' }), limiter.node);
+  const master = chainCard({ engine, chain: engine.masterBus.chain, title: () => 'master', kind: 'master', nameEditor: el('span', { textContent: 'master' }), detail, say, extra: [limiterRow] });
   container.append(master.card.node);
 
   function addBusPanel(bus) {
@@ -373,6 +375,7 @@ export function mountMixer({ engine, container, detail, say, nameEditor }) {
         lastOpen.set(card, open);
       }
       master.update();
+      limiter.set(engine.masterBus.limiter);
       for (const c of chains.values()) c.update();
     },
   };

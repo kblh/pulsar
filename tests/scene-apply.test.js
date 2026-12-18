@@ -25,7 +25,7 @@ function fakeEngine({ stopped = false, failAddModule = [], failSetVolume = [], f
   let n = 0;
   const e = {
     log, modules: [], effects: [], buses: [], stopped,
-    masterBus: { volume: 0.8, chain: fakeChain(log, failInsert) },
+    masterBus: { volume: 0.8, limiter: true, setLimiter(on) { e.masterBus.limiter = on; }, chain: fakeChain(log, failInsert) },
     setMasterVolume(v) { e.masterBus.volume = v; log.push(`masterVolume:${v}`); },
     addBus(name) {
       if (failAddBus.includes(name)) throw new Error('boom');
