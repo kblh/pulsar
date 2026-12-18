@@ -865,7 +865,7 @@ export function mountUi({ engine, effectsEl, mixerEl = null, modulesEl, synthsEl
   }
 
   const say = createStatus(statusEl);
-  const mixer = mixerEl ? mountMixer({ engine, container: mixerEl, detail, say, nameEditor }) : null;
+  const mixer = mixerEl ? mountMixer({ engine, container: mixerEl, detail, say, nameEditor, moduleCard: (m) => panels.get(m.id)?.card ?? null }) : null;
   let scenes = null; // the save/load panel, when there is a scene store
 
   const sceneUi = {

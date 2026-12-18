@@ -111,7 +111,7 @@ function createStrip(ch) {
   const vu = createVuMeter();
   vu.node.classList.add('strip-meter');
   const name = ch.open
-    ? el('button', { type: 'button', className: 'strip-name', title: 'open the inserts', onclick: ch.open })
+    ? el('button', { type: 'button', className: 'strip-name', title: ch.openTitle ?? 'open the inserts', onclick: ch.open })
     : el('span', { className: 'strip-name' });
   const fader = createFader({ value: ch.volume(), ariaLabel: 'volume', onInput: (v) => { ch.setVolume(v); fader.set(ch.volume()); } });
   const pan = ch.pan ? createKnob({
@@ -121,9 +121,14 @@ function createStrip(ch) {
   pan?.node.classList.add('knob-compact');
   const mute = ch.setMuted ? letterToggle('M', () => ch.setMuted(!ch.muted())) : null;
   const solo = ch.setSolo ? letterToggle('S', () => ch.setSolo(!ch.solo())) : null;
+  const limit = ch.limiter ? letterToggle('L', () => ch.limiter.set(!ch.limiter.on())) : null;
+  if (limit) {
+    limit.setAttribute('aria-label', 'limiter');
+    limit.title = 'limiter';
+  }
   const node = el('div', { className: `strip strip-${ch.kind}` },
     name, vu.node, fader.node, ...(pan ? [pan.node] : [el('span', { className: 'strip-gap' })]),
-    el('div', { className: 'strip-toggles' }, ...[mute, solo].filter(Boolean)));
+    el('div', { className: 'strip-toggles' }, ...[mute, solo, limit].filter(Boolean)));
   node.setAttribute('role', 'group');
   let shown = '';
   let vol = ch.volume();
@@ -148,6 +153,7 @@ function createStrip(ch) {
       const st = ch.state(anySolo);
       mute?.setAttribute('aria-pressed', String(st.muted));
       solo?.setAttribute('aria-pressed', String(ch.solo()));
+      limit?.setAttribute('aria-pressed', String(ch.limiter.on()));
       node.classList.toggle('muted', st.muted);
       node.classList.toggle('dimmed', st.dimmed);
     },
@@ -264,7 +270,7 @@ function chainCard({ engine, chain, title, kind, nameEditor, actions = [], detai
  * a detail card with their insert chain. `update(dt)` runs every frame: it rebuilds the strips when modules or buses come
  * and go, and paints meters and states.
  */
-export function mountMixer({ engine, container, detail, say, nameEditor }) {
+export function mountMixer({ engine, container, detail, say, nameEditor, moduleCard = () => null }) {
   const strips = el('div', { className: 'mixer-strips' });
   container.append(strips);
   const chains = new Map(); // bus id -> { card, update, bus }
@@ -317,6 +323,7 @@ export function mountMixer({ engine, container, detail, say, nameEditor }) {
     const anyBus = engine.buses.length > 0;
     const moduleStrip = (m) => createStrip({
       kind: 'module', name: () => m.name, level: () => engine.level(m),
+      open: () => { const c = moduleCard(m); if (c) detail.open(c); }, openTitle: 'open the module',
       volume: () => m.volume, setVolume: (v) => engine.setVolume(m, v),
       pan: () => m.pan, setPan: (v) => engine.setPan(m, v),
       muted: () => m.muted, setMuted: (on) => engine.setMuted(m, on),
@@ -336,10 +343,11 @@ export function mountMixer({ engine, container, detail, say, nameEditor }) {
     const masterStrip = createStrip({
       kind: 'master', name: () => 'master', level: () => engine.masterLevel(), open: () => detail.open(master.card),
       volume: () => engine.masterBus.volume, setVolume: (v) => engine.setMasterVolume(v),
+      limiter: { on: () => engine.masterBus.limiter, set: (on) => engine.masterBus.setLimiter(on) },
       state: () => ({ muted: false, dimmed: false }),
     });
     stripList = [
-      ...engine.modules.map((m) => ({ strip: moduleStrip(m) })),
+      ...engine.modules.map((m) => ({ strip: moduleStrip(m), get card() { return moduleCard(m); } })),
       ...engine.buses.map(busStrip),
       { strip: masterStrip, card: master.card },
     ];
