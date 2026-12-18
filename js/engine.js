@@ -66,10 +66,24 @@ export function createEngine() {
   const mixes = new Map();
   const buses = createBuses(ctx, masterIn);
   const routing = createRouting(ctx, masterIn, buses);
-  // Effective mute of a module: its own mute, or silenced by a solo elsewhere. Solo acts on modules only.
+  // Solo acts on modules and buses. Something is heard through a solo when it is soloed itself, when its bus is, or (a bus)
+  // when one of its modules is. Everything else is silenced while any solo is on; an own mute always wins.
+  const anySolo = () => modules.some((m) => m.solo) || buses.list.some((b) => b.solo);
+  const soloPlays = (x) => {
+    if (x.solo) return true;
+    if (x.output !== undefined) return !!x.output && buses.get(x.output)?.solo === true; // a module: through its bus
+    return modules.some((m) => m.output === x.id && m.solo); // a bus: through a soloed module in it
+  };
+  const busSilent = (bus) => bus.muted || (anySolo() && !soloPlays(bus));
   const applyMutes = () => {
-    const anySolo = modules.some((m) => m.solo);
-    for (const m of modules) mixes.get(m.id)?.setMute(m.muted || (anySolo && !m.solo));
+    const solo = anySolo();
+    for (const bus of buses.list) buses.silence(bus, busSilent(bus));
+    for (const m of modules) {
+      const mix = mixes.get(m.id);
+      mix?.setMute(m.muted || (solo && !soloPlays(m)));
+      const bus = m.output ? buses.get(m.output) : null;
+      mix?.setGroupMute(bus ? busSilent(bus) : false); // the sends follow the bus the module plays into
+    }
   };
   let sequence = null; // the song structure, at most one
   const clock = createClock(() => {
@@ -138,10 +152,25 @@ export function createEngine() {
     removeBus(id) {
       routing.clearBus(id);
       buses.remove(id);
+      applyMutes(); // a soloed bus that goes away lifts its solo
     },
     setBusVolume: (bus, v) => buses.setVolume(bus, v),
     setBusPan: (bus, v) => buses.setPan(bus, v),
-    setBusMute: (bus, on) => buses.setMute(bus, on),
+    setBusMute(bus, on) {
+      buses.setMute(bus, on);
+      applyMutes();
+    },
+    setBusSolo(bus, on) {
+      bus.solo = !!on;
+      applyMutes();
+    },
+    /** True when the module or bus is heard because of a solo (itself, its bus or one of its modules); used to dim the rest. */
+    soloPlays,
+    anySolo,
+    setOutput(m, busId) {
+      routing.setOutput(m, busId);
+      applyMutes();
+    },
     renameBus: (bus, name) => buses.rename(bus, name),
     busLevel: (bus) => buses.level(bus),
     masterBus,

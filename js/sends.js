@@ -8,6 +8,8 @@ export const BUS_SLOTS = 3;
 
 /** The options of a bus-send select: a dash (no bus) and one per bus. */
 export const busOptions = (buses) => [{ value: '', text: '—' }, ...buses.map((b) => ({ value: b.id, text: b.name }))];
+/** The options of a module's output select: the master and one per bus. */
+export const outputOptions = (buses) => [{ value: '', text: 'master' }, ...buses.map((b) => ({ value: b.id, text: b.name }))];
 /** Changes when a bus comes, goes or is renamed (the cue to refill bus-send selects). */
 export const busSig = (buses) => buses.map((b) => `${b.id}:${b.name}`).join();
 const DEFAULT_LEVEL = 0.3;
@@ -72,6 +74,15 @@ export function createRouting(ctx, master, buses = null) {
     }
   }
 
+  /** Where the module's direct output goes: a bus id, or null for the master. An unknown bus means the master. */
+  function setOutput(m, busId) {
+    const a = attached.get(m.id);
+    if (!a) return;
+    const bus = busId ? buses?.get(busId) : null;
+    m.output = bus ? bus.id : null;
+    a.mix.route(bus ? bus.input : master);
+  }
+
   /** Swaps two effect send slots; the live send gains move with their data, so nothing is heard. */
   function moveSend(m, from, to) {
     const a = attached.get(m.id);
@@ -109,6 +120,7 @@ export function createRouting(ctx, master, buses = null) {
     attach(m, mix) {
       m.sends = Array.from({ length: SLOTS }, () => ({ fx: null, level: DEFAULT_LEVEL }));
       m.busSends = Array.from({ length: BUS_SLOTS }, () => ({ bus: null, level: BUS_DEFAULT_LEVEL }));
+      m.output = null; // the master
       attached.set(m.id, { m, mix, active: Array(SLOTS).fill(null), busActive: Array(BUS_SLOTS).fill(null) });
     },
     detach(m) {
@@ -119,10 +131,12 @@ export function createRouting(ctx, master, buses = null) {
     },
     setSend,
     setBusSend,
+    setOutput,
     moveSend,
-    /** Clears every module's bus sends that point at `busId` (call before the bus goes away). */
+    /** Clears every module's bus sends that point at `busId` and sends its modules back to the master (call before the bus goes away). */
     clearBus(busId) {
       for (const { m } of attached.values()) {
+        if (m.output === busId) setOutput(m, null);
         m.busSends.forEach((s, slot) => {
           if (s.bus === busId) setBusSend(m, slot, { bus: null });
         });

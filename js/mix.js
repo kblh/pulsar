@@ -26,15 +26,26 @@ export function rmsOf(analyser, buf) {
   return Math.sqrt(sum / buf.length);
 }
 
-/** Wires `out` -> volume -> pan -> mute -> `destination`; changes are ramped, never jumps. */
+const ROUTE_RETIRE_MS = 150; // long enough for the old output's ramp to reach silence
+
+/**
+ * Wires `out` -> volume -> pan -> group mute -> mute -> direct -> `destination`; changes are ramped, never jumps.
+ * `route(dest)` moves the direct output; `setGroupMute(on)` is the mute of the bus the module plays into (it silences the sends too).
+ */
 export function connectMix(ctx, out, destination) {
   const volume = ctx.createGain();
   const pan = ctx.createStereoPanner();
+  const groupMute = ctx.createGain();
   const mute = ctx.createGain();
   volume.gain.value = MODULE_GAIN;
   pan.pan.value = 0;
   mute.gain.value = 1;
-  out.connect(volume).connect(pan).connect(mute).connect(destination);
+  groupMute.gain.value = 1;
+  out.connect(volume).connect(pan).connect(groupMute).connect(mute);
+  let direct = ctx.createGain();
+  direct.gain.value = 1;
+  mute.connect(direct).connect(destination);
+  let routedTo = destination;
   // a meter tap after mute: what the module really adds to the mix
   const meter = ctx.createAnalyser ? ctx.createAnalyser() : null;
   let buf = null;
@@ -54,6 +65,23 @@ export function connectMix(ctx, out, destination) {
     setPan: (v) => pan.pan.setTargetAtTime(clampPan(v), ctx.currentTime, RAMP),
     /** Ramps the mute gain: silence the module without touching its volume. */
     setMute: (on) => mute.gain.setTargetAtTime(on ? 0 : 1, ctx.currentTime, RAMP),
+    /** Silences the module (its sends too) while the bus it plays into is muted; apart from the module's own mute. */
+    setGroupMute: (on) => groupMute.gain.setTargetAtTime(on ? 0 : 1, ctx.currentTime, RAMP),
+    /** Moves the direct output to `dest`: the new path fades in while the old one fades out, so nothing clicks or doubles. */
+    route(dest) {
+      if (dest === routedTo) return;
+      routedTo = dest;
+      const old = direct;
+      direct = ctx.createGain();
+      direct.gain.value = 0;
+      mute.connect(direct).connect(dest);
+      direct.gain.setTargetAtTime(1, ctx.currentTime, RAMP);
+      old.gain.setTargetAtTime(0, ctx.currentTime, RAMP);
+      setTimeout(() => {
+        try { mute.disconnect(old); } catch { /* already gone */ }
+        old.disconnect();
+      }, ROUTE_RETIRE_MS);
+    },
     /** Taps the signal after mute into `dest`; starts silent. */
     send(dest) {
       const gain = ctx.createGain();
@@ -75,7 +103,9 @@ export function connectMix(ctx, out, destination) {
       for (const s of [...sends]) s.disconnect();
       volume.disconnect();
       pan.disconnect();
+      groupMute.disconnect();
       mute.disconnect();
+      direct.disconnect();
       meter?.disconnect();
     },
   };

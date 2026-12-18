@@ -14,9 +14,10 @@ function setup(t) {
   const addModule = () => {
     const m = { id: nextId++ };
     const mix = connectMix(ctx, { connect: (x) => x }, master);
-    const pan = ctx.nodes.filter((n) => n.kind === 'gain').at(-1); // the mute node the sends hang off
+    const direct = ctx.nodes.filter((n) => n.kind === 'gain').at(-1); // the direct output gain (created after the mute node)
+    const pan = ctx.nodes.filter((n) => n.kind === 'gain').at(-2); // the mute node the sends hang off
     routing.attach(m, mix);
-    return { m, pan, sendGains: () => pan.connections.filter((n) => n !== master) };
+    return { m, pan, direct, sendGains: () => pan.connections.filter((n) => n !== direct) };
   };
   return { ctx, master, routing, addModule };
 }
@@ -204,9 +205,10 @@ function busSetup(t) {
   const addModule = () => {
     const m = { id: Math.random() };
     const mix = connectMix(ctx, { connect: (x) => x }, master);
-    const mute = ctx.nodes.filter((n) => n.kind === 'gain').at(-1);
+    const direct = ctx.nodes.filter((n) => n.kind === 'gain').at(-1);
+    const mute = ctx.nodes.filter((n) => n.kind === 'gain').at(-2);
     routing.attach(m, mix);
-    return { m, mute, taps: () => mute.connections.filter((n) => n !== master) };
+    return { m, mute, direct, mix, taps: () => mute.connections.filter((n) => n !== direct) };
   };
   return { ctx, master, buses, routing, addModule };
 }
@@ -332,4 +334,27 @@ test('busOptions lists a dash and one option per bus; busSig changes with ids an
   assert.notEqual(a, busSig([buses[0], { id: 'b2', name: 'room' }]));
   assert.notEqual(a, busSig([buses[0]]));
   assert.equal(a, busSig(buses.map((b) => ({ ...b }))));
+});
+
+test('setOutput routes the direct output to a bus and back; an unknown bus means the master', (t) => {
+  const { routing, buses, master, addModule } = busSetup(t);
+  const { m, mute, direct } = addModule();
+  assert.equal(m.output, null);
+  const bus = buses.add();
+  routing.setOutput(m, bus.id);
+  assert.equal(m.output, bus.id);
+  const toBus = mute.connections.find((n) => n !== direct && n.connections.includes(bus.input));
+  assert.ok(toBus, 'a new direct gain feeds the bus input');
+  routing.setOutput(m, 'nope');
+  assert.equal(m.output, null);
+  assert.ok(mute.connections.some((n) => n.connections.includes(master) && n !== direct));
+});
+
+test('removing a bus sends its modules back to the master', (t) => {
+  const { routing, buses, addModule } = busSetup(t);
+  const { m } = addModule();
+  const bus = buses.add();
+  routing.setOutput(m, bus.id);
+  routing.clearBus(bus.id);
+  assert.equal(m.output, null);
 });

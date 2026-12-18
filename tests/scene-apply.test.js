@@ -39,6 +39,7 @@ function fakeEngine({ stopped = false, failAddModule = [], failSetVolume = [], f
     setBusPan(bus, v) { bus.pan = v; },
     setBusMute(bus, on) { bus.muted = on; },
     setBusSend(m, slot, patch) { Object.assign(m.busSends[slot], patch); log.push('busSend'); },
+    setOutput(m, busId) { m.output = busId; log.push('output'); },
     setMuted(m, on) { m.muted = on; log.push(`muted:${on}`); },
     isStopped: () => e.stopped,
     playAll() { log.push('playAll'); e.stopped = false; },
@@ -380,4 +381,18 @@ test('applyScene with stopped still starts modules stopped when the scene has ro
   applyScene(e, routedScene(), fakeUi(e), { stopped: true });
   assert.ok(e.modules.every((m) => m.running === false));
   assert.equal(e.modules[0].muted, true);
+});
+
+test('a module whose output is a bus is routed to the rebuilt bus; one without stays on the master', () => {
+  const e = fakeEngine();
+  const scene = validateScene({
+    version: 1,
+    buses: [{ name: 'a' }, { name: 'b' }],
+    modules: [mod('melodic', { output: 1 }), mod('drone'), mod('synth', { output: 7 })],
+  }).scene;
+  applyScene(e, scene, fakeUi(e));
+  const [mel, dro, syn] = e.modules;
+  assert.equal(mel.output, e.buses[1].id);
+  assert.equal(dro.output, undefined);
+  assert.equal(syn.output, undefined, 'a missing bus means the master');
 });

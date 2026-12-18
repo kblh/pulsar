@@ -27,7 +27,7 @@ import { createKnob } from './knob.js';
 import { createEnvelopeEditor } from './envelope.js';
 import { splitRoot, joinRoot, formatCents } from './hud.js';
 import { createPedal } from './pedal.js';
-import { SLOTS, BUS_SLOTS, busOptions, busSig } from './sends.js';
+import { SLOTS, BUS_SLOTS, busOptions, outputOptions, busSig } from './sends.js';
 import { FX_TYPES, FX_NEEDS_WORKLET } from './fx.js';
 import { FX_LABELS } from './fx-fields.js';
 import { mountSequenceCard } from './sequence-ui.js';
@@ -366,6 +366,23 @@ function busSendRow(engine, m, slot) {
     },
   });
   return { row: field(`bus send ${slot + 1}`, el('div', { className: 'send' }, sel, level.node)), fill };
+}
+
+/** The module's output: the master or a bus. `fill()` rebuilds the options when buses come and go, `update()` follows a change made in the mixer. */
+function outputRow(engine, m) {
+  const sel = el('select');
+  const update = () => { sel.value = m.output ?? ''; };
+  const fill = () => {
+    sel.replaceChildren(...outputOptions(engine.buses).map((o) => el('option', { value: o.value, textContent: o.text })));
+    update();
+  };
+  sel.onchange = () => {
+    engine.setOutput(m, sel.value || null);
+    update();
+  };
+  fill();
+  sel.setAttribute('aria-label', 'output');
+  return { row: field('output', sel), fill, update };
 }
 
 const NOTE_NAMES = ['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'];
@@ -807,7 +824,8 @@ export function mountUi({ engine, effectsEl, mixerEl = null, modulesEl, synthsEl
     const sends = Array.from({ length: SLOTS }, (_, slot) => sendRow(engine, m, slot, addEffect));
     const busSends = Array.from({ length: BUS_SLOTS }, (_, slot) => busSendRow(engine, m, slot));
     sendFills.set(m.id, sends.map((x) => x.fill));
-    busFills.set(m.id, busSends.map((x) => x.fill));
+    const output = outputRow(engine, m);
+    busFills.set(m.id, [...busSends.map((x) => x.fill), output.fill]);
     const sendsGroup = group('sends', ...sends.map((x) => x.row));
     // parallel sends: moving a slot changes nothing heard, only where they sit. The engine swaps two slots, so a drag
     // over several rows is a run of adjacent swaps: the rows between shift, as in the insert list.
@@ -823,7 +841,7 @@ export function mountUi({ engine, effectsEl, mixerEl = null, modulesEl, synthsEl
     const controls = [
       ...{ melodic: melodicControls, rhythmic: rhythmicControls, drone: droneControls, synth: synthControls }[m.type](m, live),
       sendsGroup,
-      group('bus sends', ...busSends.map((x) => x.row)),
+      group('bus sends', output.row, ...busSends.map((x) => x.row)),
     ];
     // the pattern view joins the rhythm section when the module has one (a melodic module), so it is one tab on a phone
     const rhythmGroup = controls.find((c) => c.classList?.contains('group') && c.querySelector('.group-title')?.textContent === 'rhythm');
@@ -842,7 +860,7 @@ export function mountUi({ engine, effectsEl, mixerEl = null, modulesEl, synthsEl
     });
     createSectionNav({ scroller: card.node, head: card.node.querySelector('.card-head'), groups: [...card.node.querySelectorAll('.group')] });
     (isSynth && synthsEl ? synthsEl : modulesEl).append(card.node);
-    panels.set(m.id, { card, rows: [...rows, ...live], module: m, toggle, synthOn, vu });
+    panels.set(m.id, { card, rows: [...rows, ...live], module: m, toggle, synthOn, vu, syncOutput: output.update });
   }
 
   async function add(factory) {
@@ -1112,7 +1130,8 @@ export function mountUi({ engine, effectsEl, mixerEl = null, modulesEl, synthsEl
       card.node.classList.toggle('stopped', !fx.enabled);
       pedal.setEnabled(fx.enabled);
     }
-    for (const { card, rows, module, toggle, synthOn, vu } of panels.values()) {
+    for (const { card, rows, module, toggle, synthOn, vu, syncOutput } of panels.values()) {
+      syncOutput();
       card.setTitle(`${module.name}`);
       const state = module.running ? 'running' : 'stopped';
       if (toggle || synthOn) card.node.classList.toggle('stopped', !module.running);

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { cleanName, serializeScene, validateScene, serializeModule, cleanModule, MAX_BUSES as SCENE_MAX_BUSES } from '../js/scene.js';
+import { cleanName, serializeScene, validateScene, serializeModule, cleanModule, cloneModuleData, MAX_BUSES as SCENE_MAX_BUSES } from '../js/scene.js';
 import { MAX_BUSES } from '../js/buses.js';
 import { MAX_INSERTS } from '../js/insert-chain.js';
 import { createMelodicModule, createRhythmicModule, createDroneModule } from '../js/module.js';
@@ -512,4 +512,18 @@ test('a master with the limiter off is saved, validated and kept; the default li
   assert.deepEqual(off.master, { volume: 0.8, effects: [], limiter: false });
   const back = validateScene({ version: 1, effects: [], modules: [mod()], master: { limiter: false } }).scene;
   assert.equal(back.master.limiter, false);
+});
+
+test('output: written as the bus position only when set, read back with the bus remap, missing bus -> master, kept by a clone', () => {
+  const buses = [{ id: 'b1', name: 'a', volume: 1, pan: 0, muted: false, chain: { toData: () => [] } }, { id: 'b2', name: 'b', volume: 1, pan: 0, muted: false, chain: { toData: () => [] } }];
+  const mk = (output) => ({ type: 'drone', name: 'd', params: {}, volume: 1, pan: 0, running: true, sends: [], busSends: [], output });
+  const modules = [mk('b2'), mk(null), mk('gone')];
+  const scene = serializeScene({ modules, effects: [], buses });
+  assert.equal(scene.modules[0].output, 1);
+  assert.ok(!('output' in scene.modules[1]) && !('output' in scene.modules[2]));
+  assert.equal(cloneModuleData(modules[0], { buses }).output, 1);
+  assert.equal(cleanModule({ type: 'drone', output: 3 }, new Map(), new Map([[3, 0]])).output, 0);
+  assert.ok(!('output' in cleanModule({ type: 'drone', output: 3 })), 'without a bus remap the master');
+  const back = validateScene({ version: 1, buses: [{ name: 'a' }], modules: [{ type: 'drone', output: 0 }, { type: 'drone', output: 5 }, { type: 'drone' }] }).scene;
+  assert.deepEqual(back.modules.map((m) => m.output), [0, undefined, undefined]);
 });

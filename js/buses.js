@@ -41,7 +41,7 @@ export function createBuses(ctx, masterIn) {
         mute.connect(meter);
         buf = new Float32Array(meter.fftSize);
       }
-      const bus = { id: `b${++counter}`, name: cleanName(name, nextName()), volume: 1, pan: 0, muted: false, input, chain };
+      const bus = { id: `b${++counter}`, name: cleanName(name, nextName()), volume: 1, pan: 0, muted: false, solo: false, input, chain }; // solo is not saved
       parts.set(bus.id, { volume, pan, mute, meter, buf });
       list.push(bus);
       return bus;
@@ -73,6 +73,10 @@ export function createBuses(ctx, masterIn) {
     setMute(bus, on) {
       bus.muted = !!on;
       parts.get(bus.id)?.mute.gain.setTargetAtTime(bus.muted ? 0 : 1, ctx.currentTime, RAMP);
+    },
+    /** The gain that really silences the bus: its own mute, or a solo elsewhere (the engine decides). */
+    silence(bus, on) {
+      parts.get(bus.id)?.mute.gain.setTargetAtTime(on ? 0 : 1, ctx.currentTime, RAMP);
     },
     rename(bus, name) {
       bus.name = cleanName(name, bus.name);

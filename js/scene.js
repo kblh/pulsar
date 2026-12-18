@@ -52,6 +52,7 @@ export function cloneModuleData(m, { effects = [], buses = [], stoppedByTranspor
     name: cleanName(`${m.name ?? m.type} copy`, m.type),
     sends: (m.sends ?? []).map((s) => ({ fx: fxIndex.has(s.fx) ? fxIndex.get(s.fx) : null, level: s.level })),
     busSends: (m.busSends ?? []).map((s) => ({ bus: busIndex.has(s.bus) ? busIndex.get(s.bus) : null, level: s.level })),
+    ...(busIndex.has(m.output) ? { output: busIndex.get(m.output) } : {}),
   };
 }
 
@@ -84,6 +85,7 @@ export function serializeScene({ modules, effects, stoppedByTransport = () => fa
         ...serializeModule(m, stoppedByTransport),
         sends: (m.sends ?? []).map((s) => ({ fx: index.has(s.fx) ? index.get(s.fx) : null, level: s.level })),
         ...(busSends.every(emptyBusSend) ? {} : { busSends }),
+        ...(busIndex.has(m.output) ? { output: busIndex.get(m.output) } : {}),
         ...(m.muted === true ? { muted: true } : {}),
       };
     }),
@@ -210,6 +212,7 @@ export function cleanModule(m, fxRemap = new Map(), busRemap = new Map()) {
     running: typeof m.running === 'boolean' ? m.running : true,
     sends,
     ...(busSends.every(emptyBusSend) ? {} : { busSends }),
+    ...(Number.isInteger(m.output) && busRemap.has(m.output) ? { output: busRemap.get(m.output) } : {}), // the master when missing
     ...(m.muted === true ? { muted: true } : {}),
   };
 }
@@ -343,7 +346,7 @@ function applyParams(m, params) {
 
 /**
  * Builds one module from cleaned data (see cleanModule) and adds it to the engine: parameters, name, volume, pan,
- * sends (`fxs` are the effects built so far, by saved position), bus sends (`buses` likewise), mute and the running state.
+ * sends (`fxs` are the effects built so far, by saved position), bus sends and the bus output (`buses` likewise), mute and the running state.
  * A module that cannot be finished is removed again and the error is thrown. The caller adds the panel.
  */
 export function addModuleFromData(engine, e, { fxs = [], buses = [], stopped = false } = {}) {
@@ -356,6 +359,7 @@ export function addModuleFromData(engine, e, { fxs = [], buses = [], stopped = f
     engine.setPan(m, e.pan);
     e.sends.forEach((s, slot) => engine.setSend(m, slot, { fx: fxs[s.fx]?.id ?? null, level: s.level }));
     (e.busSends ?? []).forEach((s, slot) => engine.setBusSend(m, slot, { bus: buses[s.bus]?.id ?? null, level: s.level }));
+    if (e.output !== undefined && buses[e.output]) engine.setOutput(m, buses[e.output].id);
     if (e.muted) engine.setMuted(m, true);
     if (!e.running || stopped) engine.setRunning(m, false); // not toggle: a module registered while [stop all] is active is stopped already
   } catch (err) {

@@ -9,6 +9,7 @@ import { MAX_BUSES } from './buses.js';
 import { MAX_INSERTS } from './insert-chain.js';
 import { FX_TYPES, FX_NEEDS_WORKLET } from './fx.js';
 import { FX_LABELS } from './fx-fields.js';
+import { outputOptions, busSig } from './sends.js';
 import { makeReorderable, moveTarget, dragHandle } from './reorder.js';
 
 function el(tag, props = {}, ...children) {
@@ -19,7 +20,7 @@ function el(tag, props = {}, ...children) {
 
 /**
  * What a strip shows: `muted` is its own mute; `dimmed` means silenced by a solo elsewhere (mute wins, so a muted strip is
- * never dimmed). Buses and the master are solo-safe: a module solo never silences them.
+ * never dimmed). `m.solo` here means "heard through a solo" (itself, its bus or one of its modules). The master is solo-safe.
  */
 export function stripState(m, anySolo, { soloSafe = false } = {}) {
   const muted = m.muted === true;
@@ -126,8 +127,19 @@ function createStrip(ch) {
     limit.setAttribute('aria-label', 'limiter');
     limit.title = 'limiter';
   }
+  // where the module's direct output goes: the master or a bus (shown once there is a bus)
+  const out = ch.output ? el('select', { className: 'strip-output' }) : null;
+  let outSig = null;
+  if (out) {
+    out.hidden = true;
+    out.onchange = () => {
+      ch.output.set(out.value || null);
+      out.value = ch.output.get() ?? '';
+    };
+  }
   const node = el('div', { className: `strip strip-${ch.kind}` },
     name, vu.node, fader.node, ...(pan ? [pan.node] : [el('span', { className: 'strip-gap' })]),
+    ...(out ? [out] : []),
     el('div', { className: 'strip-toggles' }, ...[mute, solo, limit].filter(Boolean)));
   node.setAttribute('role', 'group');
   let shown = '';
@@ -146,6 +158,17 @@ function createStrip(ch) {
         pan?.node.querySelector('[role=slider]')?.setAttribute('aria-label', `${n} pan`);
         mute?.setAttribute('aria-label', `mute ${n}`);
         solo?.setAttribute('aria-label', `solo ${n}`);
+      }
+      if (out) {
+        const buses = ch.output.buses();
+        const sig = `${busSig(buses)}|${n}`;
+        if (sig !== outSig) {
+          outSig = sig;
+          out.replaceChildren(...outputOptions(buses).map((o) => el('option', { value: o.value, textContent: o.text })));
+          out.setAttribute('aria-label', `${n} output`);
+        }
+        out.hidden = buses.length === 0;
+        out.value = ch.output.get() ?? '';
       }
       vu.update(ch.level(), dt);
       if (ch.volume() !== vol) fader.set((vol = ch.volume())); // a scene load or a clone can change it
@@ -328,7 +351,8 @@ export function mountMixer({ engine, container, detail, say, nameEditor, moduleC
       pan: () => m.pan, setPan: (v) => engine.setPan(m, v),
       muted: () => m.muted, setMuted: (on) => engine.setMuted(m, on),
       solo: () => m.solo, setSolo: (on) => engine.setSolo(m, on),
-      state: (anySolo) => stripState(m, anySolo),
+      output: { get: () => m.output, set: (id) => engine.setOutput(m, id), buses: () => engine.buses },
+      state: (anySolo) => stripState({ muted: m.muted, solo: engine.soloPlays(m) }, anySolo),
     });
     const busStrip = (bus) => ({
       card: chains.get(bus.id)?.card,
@@ -337,7 +361,8 @@ export function mountMixer({ engine, container, detail, say, nameEditor, moduleC
         volume: () => bus.volume, setVolume: (v) => engine.setBusVolume(bus, v),
         pan: () => bus.pan, setPan: (v) => engine.setBusPan(bus, v),
         muted: () => bus.muted, setMuted: (on) => engine.setBusMute(bus, on),
-        state: (anySolo) => stripState(bus, anySolo, { soloSafe: true }),
+        solo: () => bus.solo, setSolo: (on) => engine.setBusSolo(bus, on),
+        state: (anySolo) => stripState({ muted: bus.muted, solo: engine.soloPlays(bus) }, anySolo),
       }),
     });
     const masterStrip = createStrip({
@@ -373,7 +398,7 @@ export function mountMixer({ engine, container, detail, say, nameEditor, moduleC
         sig = s;
         rebuild();
       }
-      const anySolo = engine.modules.some((m) => m.solo);
+      const anySolo = engine.anySolo();
       for (const { strip, card } of stripList) {
         strip.update(dt, anySolo);
         if (!card) continue;

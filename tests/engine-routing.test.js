@@ -26,10 +26,10 @@ const fakeModule = () => ({
   start() { this.running = true; }, stop() { this.running = false; }, tick() {}, dispose() {},
 });
 const lastTarget = (param) => param.calls.filter((c) => c[0] === 'target').at(-1)?.[1];
-const muteOf = (m) => m.out.connections[0].connections[0].connections[0]; // out -> volume -> pan -> mute
+const muteOf = (m) => m.out.connections[0].connections[0].connections[0].connections[0]; // out -> volume -> pan -> group mute -> mute
 const silent = (m) => lastTarget(muteOf(m).gain) === 0;
 const audible = (m) => { const v = lastTarget(muteOf(m).gain); return v === undefined || v === 1; };
-const masterIn = (engine) => muteOf(engine.modules[0]).connections[0];
+const masterIn = (engine) => muteOf(engine.modules[0]).connections[0].connections[0]; // mute -> direct -> masterIn
 
 function setup(t, n = 2) {
   t.mock.timers.enable({ apis: ['setTimeout'] });
@@ -174,4 +174,58 @@ test('the limiter can be switched off: its path ramps to 0 and a plain path to 1
   engine.masterBus.setLimiter(true);
   assert.equal(lastTarget(trim.gain), 0.82);
   assert.equal(lastTarget(bypass.gain), 0);
+});
+
+const busMute = (bus) => bus.input.connections[0].connections[0].connections[0]; // input -> volume -> pan -> mute
+const groupMuteOf = (m) => m.out.connections[0].connections[0].connections[0]; // out -> volume -> pan -> group mute
+const busSilent = (bus) => lastTarget(busMute(bus).gain) === 0;
+const busAudible = (bus) => { const v = lastTarget(busMute(bus).gain); return v === undefined || v === 1; };
+
+test('bus solo: the soloed bus and its modules are heard, everything else is silenced; module solo keeps its bus', (t) => {
+  const { engine, ms: [a, b, c] } = setup(t, 3);
+  const drums = engine.addBus('drums');
+  const other = engine.addBus('other');
+  engine.setOutput(a, drums.id);
+  engine.setOutput(b, other.id);
+  engine.setBusSolo(drums, true);
+  assert.ok(audible(a) && busAudible(drums));
+  assert.ok(silent(b) && silent(c) && busSilent(other));
+  assert.equal(lastTarget(groupMuteOf(b).gain), 0, 'the sends of a silenced module go through its silenced bus');
+  assert.equal(engine.soloPlays(a), true);
+  assert.equal(engine.soloPlays(other), false);
+  engine.setBusSolo(drums, false);
+  engine.setSolo(b, true); // a soloed module in a bus: the bus stays open, the other modules and buses close
+  assert.ok(audible(b) && busAudible(other));
+  assert.ok(silent(a) && busSilent(drums) && silent(c));
+  engine.setBusMute(other, true); // mute wins over a solo
+  assert.ok(busSilent(other));
+  engine.setBusMute(other, false);
+  engine.setSolo(b, false);
+  assert.ok(audible(a) && audible(c) && busAudible(drums) && busAudible(other));
+});
+
+test('removing a soloed bus lifts its solo and sends its modules back to the master', (t) => {
+  const { engine, ms: [a, b] } = setup(t);
+  const bus = engine.addBus();
+  engine.setOutput(a, bus.id);
+  engine.setBusSolo(bus, true);
+  assert.ok(silent(b));
+  engine.removeBus(bus.id);
+  assert.equal(a.output, null);
+  assert.ok(audible(a) && audible(b));
+});
+
+test('a bus mute silences the modules playing into it, sends included; moving in or out follows the bus', (t) => {
+  const { engine, ms: [a, b] } = setup(t);
+  const bus = engine.addBus();
+  engine.setOutput(a, bus.id);
+  engine.setBusMute(bus, true);
+  assert.equal(lastTarget(groupMuteOf(a).gain), 0);
+  assert.notEqual(lastTarget(groupMuteOf(b).gain), 0, 'a module on the master is not affected');
+  engine.setOutput(b, bus.id); // moved into a muted bus: silenced at once
+  assert.equal(lastTarget(groupMuteOf(b).gain), 0);
+  engine.setOutput(b, null);
+  assert.equal(lastTarget(groupMuteOf(b).gain), 1);
+  engine.setBusMute(bus, false);
+  assert.equal(lastTarget(groupMuteOf(a).gain), 1);
 });

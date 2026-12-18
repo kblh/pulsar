@@ -492,6 +492,8 @@ span.strip-name { color: var(--fg); }
 .strip .led-meter.strip-meter { flex: none; width: 100%; }
 .strip .knob-compact .knob-value { font-size: 11px; }
 .strip-gap { min-height: 44px; }
+.strip-output { width: 100%; min-width: 0; min-height: 32px; margin-bottom: 4px; font-size: 11px; text-overflow: ellipsis; }
+.strip-output[hidden] { display: none; }
 .strip-toggles { display: flex; gap: 2px; min-height: 44px; }
 .strip-toggle { min-width: 34px; min-height: 44px; border: 1px solid var(--line); border-radius: 4px; color: var(--dim); }
 .strip-toggle[aria-pressed=true], .strip-toggle[aria-pressed=true]:hover { color: var(--bg); background: var(--accent); text-shadow: none; }
