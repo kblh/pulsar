@@ -34,7 +34,7 @@ import { createMelodicModule, createRhythmicModule, createDroneModule, createSyn
 import { createPlayPads } from './play-pads.js';
 import { createSectionNav } from './section-nav.js';
 import { mountMixer } from './mixer-ui.js';
-import { makeReorderable, dragHandle } from './reorder.js';
+import { makeReorderable, dragHandle, adjacentSteps } from './reorder.js';
 
 
 function el(tag, props = {}, ...children) {
@@ -783,13 +783,14 @@ export function mountUi({ engine, effectsEl, mixerEl = null, modulesEl, synthsEl
     sendFills.set(m.id, sends.map((x) => x.fill));
     busFills.set(m.id, busSends.map((x) => x.fill));
     const sendsGroup = group('sends', ...sends.map((x) => x.row));
-    // parallel sends: swapping two slots changes nothing heard, only where they sit
+    // parallel sends: moving a slot changes nothing heard, only where they sit. The engine swaps two slots, so a drag
+    // over several rows is a run of adjacent swaps: the rows between shift, as in the insert list.
     reorders.set(m.id, makeReorderable(sendsGroup, {
       handleSelector: '.drag-handle',
       rows: sends.map((x) => x.row),
       controlsIn: (row, i) => sends[i].steps,
       onMove: (from, to) => {
-        engine.moveSend(m, from, to);
+        for (const [a, b] of adjacentSteps(from, to)) engine.moveSend(m, a, b);
         sends.forEach((x) => x.update());
       },
     }));

@@ -155,6 +155,33 @@ function createStrip(ch) {
 }
 
 /**
+ * Add an insert once the audio is up. Never rejects: a failed resume is said; a chain disposed meanwhile (its bus was
+ * deleted while waiting) gets nothing and nothing is said. Resolves whether the insert was added.
+ */
+export async function addInsert({ engine, chain, type, say }) {
+  if (chain.disposed) return false;
+  if (chain.items.length >= MAX_INSERTS) {
+    say(`at most ${MAX_INSERTS} inserts`);
+    return false;
+  }
+  try {
+    await engine.resume();
+    await engine.ready; // the bitcrusher needs its worklet
+  } catch {
+    say('could not start the audio');
+    return false;
+  }
+  if (chain.disposed) return false;
+  try {
+    chain.add(type);
+    return true;
+  } catch {
+    say('could not add the effect');
+    return false;
+  }
+}
+
+/**
  * The detail card of an insert chain (a bus or the master): a pedal per insert with its bypass switch, up / down and
  * remove, and an add select. It rebuilds itself whenever the chain's items change (an add, a move, a scene load).
  */
@@ -167,14 +194,10 @@ function chainCard({ engine, chain, title, kind, nameEditor, actions = [], detai
     ...types().map((t) => el('option', { value: t, textContent: FX_LABELS[t] ?? t })));
   add.onfocus = fillAdd; // the worklet may load after the card is built
   fillAdd();
-  add.onchange = async () => {
+  add.onchange = () => {
     const type = add.value;
     add.value = '';
-    if (!type) return;
-    if (chain.items.length >= MAX_INSERTS) return void say(`at most ${MAX_INSERTS} inserts`);
-    await engine.resume();
-    await engine.ready; // the bitcrusher needs its worklet
-    try { chain.add(type); } catch { say('could not add the effect'); }
+    if (type) addInsert({ engine, chain, type, say });
   };
   const card = createCard({
     kind: `chain ${kind}`, title: title(), iconName: 'fx', nameEditor, actions, detail,
@@ -209,6 +232,11 @@ function chainCard({ engine, chain, title, kind, nameEditor, actions = [], detai
   };
   return {
     card,
+    /** Drop the reorder listeners (a pending drag, the capture-phase Escape) before the card is thrown away. */
+    dispose() {
+      disposeReorder();
+      disposeReorder = () => {};
+    },
     update() {
       card.setTitle(title());
       const s = chain.items.map((it) => it.id).join();
@@ -263,6 +291,7 @@ export function mountMixer({ engine, container, detail, say, nameEditor }) {
     const entry = chains.get(id);
     if (entry) {
       if (detail.current() === entry.card) detail.close();
+      entry.dispose();
       entry.card.node.remove();
       chains.delete(id);
       lastOpen.delete(entry.card);
@@ -273,7 +302,12 @@ export function mountMixer({ engine, container, detail, say, nameEditor }) {
   const addBusBtn = iconButton('plus', { label: 'add bus', className: 'mixer-add' });
   addBusBtn.onclick = async () => {
     if (engine.buses.length >= MAX_BUSES) return void say(`at most ${MAX_BUSES} buses`);
-    await engine.resume();
+    try {
+      await engine.resume();
+    } catch {
+      return void say('could not start the audio');
+    }
+    if (engine.buses.length >= MAX_BUSES) return void say(`at most ${MAX_BUSES} buses`);
     try { addBusPanel(engine.addBus()); } catch { say('could not add the bus'); }
   };
 

@@ -7,6 +7,18 @@ export function moveTarget(i, dir, n) {
 }
 
 /**
+ * A move from `from` to `to` as adjacent swaps ([k, k ± 1] pairs, in order): applied one by one, they shift the rows in
+ * between, like a splice move. For lists whose engine only swaps two slots.
+ */
+export function adjacentSteps(from, to) {
+  if (!Number.isInteger(from) || !Number.isInteger(to)) return [];
+  const dir = Math.sign(to - from);
+  const steps = [];
+  for (let k = from; k !== to; k += dir) steps.push([k, k + dir]);
+  return steps;
+}
+
+/**
  * The row a dragged row at `from` would drop on, for a pointer at `y` (and `x`, for a list that wraps into several
  * columns) over rows at `rowRects` ({top, bottom, left, right} in their resting places). The row under the pointer wins;
  * its own row keeps it where it is; outside every row the nearest row does, so the result stays within [0, n-1].
@@ -31,6 +43,7 @@ export function dragHandle(label = 'drag to reorder') {
   const h = document.createElement('span');
   h.className = 'drag-handle';
   h.title = label;
+  h.setAttribute('aria-hidden', 'true'); // pointer only: the up / down buttons are the keyboard and screen reader route
   h.append(icon('grip'));
   return h;
 }

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { reorderIndex, moveTarget, makeReorderable } from '../js/reorder.js';
+import { reorderIndex, moveTarget, makeReorderable, adjacentSteps, dragHandle } from '../js/reorder.js';
 
 // five rows of 40 px with an 8 px gap: 0-40, 48-88, 96-136, 144-184, 192-232
 const rows = Array.from({ length: 5 }, (_, i) => ({ top: i * 48, bottom: i * 48 + 40, left: 0, right: 300 }));
@@ -269,4 +269,22 @@ test('dispose removes every listener and the buttons, even mid-drag', () => {
   assert.equal(handles[0].captured, null);
   assert.ok(!items[0].classList.contains('reordering'));
   for (const s of slots) assert.equal(s.children.length, 0);
+});
+
+test('a move from i to j is a run of adjacent swaps that shifts the rows between', () => {
+  assert.deepEqual(adjacentSteps(0, 3), [[0, 1], [1, 2], [2, 3]]);
+  assert.deepEqual(adjacentSteps(3, 1), [[3, 2], [2, 1]]);
+  assert.deepEqual(adjacentSteps(2, 2), []);
+  assert.deepEqual(adjacentSteps(1, NaN), []);
+  // applied as swaps, the steps give the same order as a splice move
+  const list = ['a', 'b', 'c', 'd'];
+  for (const [x, y] of adjacentSteps(0, 2)) [list[x], list[y]] = [list[y], list[x]];
+  assert.deepEqual(list, ['b', 'c', 'a', 'd']);
+});
+
+test('the drag grip is hidden from assistive tech (the up / down buttons are the accessible route)', () => {
+  globalThis.document = fakeDoc();
+  const h = dragHandle();
+  assert.equal(h.getAttribute('aria-hidden'), 'true');
+  assert.ok(h.classList.contains('drag-handle'));
 });
