@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createRouting } from '../js/sends.js';
+import { createRouting, BUS_SLOTS } from '../js/sends.js';
+import { createBuses } from '../js/buses.js';
 import { connectMix } from '../js/mix.js';
 import { stubCtx } from './helpers/stub-ctx.js';
 
@@ -190,4 +191,134 @@ test('addEffect for a bitcrusher without the worklet throws and leaves no effect
   assert.throws(() => routing.addEffect('bitcrusher'), /worklet/i);
   assert.deepEqual(routing.effects, []);
   assert.equal(routing.addEffect('delay').id, 'fx1'); // the failed attempt did not use an id
+});
+
+// --- bus sends and send reorder ---
+
+function busSetup(t) {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const ctx = stubCtx();
+  const master = ctx.createGain();
+  const buses = createBuses(ctx, master);
+  const routing = createRouting(ctx, master, buses);
+  const addModule = () => {
+    const m = { id: Math.random() };
+    const mix = connectMix(ctx, { connect: (x) => x }, master);
+    const mute = ctx.nodes.filter((n) => n.kind === 'gain').at(-1);
+    routing.attach(m, mix);
+    return { m, mute, taps: () => mute.connections.filter((n) => n !== master) };
+  };
+  return { ctx, master, buses, routing, addModule };
+}
+
+test('BUS_SLOTS is 3 and attach gives three empty bus sends at level 0', (t) => {
+  const { addModule } = busSetup(t);
+  const { m } = addModule();
+  assert.equal(BUS_SLOTS, 3);
+  assert.deepEqual(m.busSends, [{ bus: null, level: 0 }, { bus: null, level: 0 }, { bus: null, level: 0 }]);
+});
+
+test('setBusSend taps the mix into the bus input at level 0 and ramps the level', (t) => {
+  const { routing, buses, addModule } = busSetup(t);
+  const { m, taps } = addModule();
+  const bus = buses.add();
+  routing.setBusSend(m, 1, { bus: bus.id });
+  const [g] = taps();
+  assert.ok(g.connections.includes(bus.input));
+  assert.equal(m.busSends[1].bus, bus.id);
+  assert.deepEqual(targets(g).at(-1).slice(0, 2), ['target', 0]);
+  routing.setBusSend(m, 1, { level: 0.7 });
+  assert.equal(m.busSends[1].level, 0.7);
+  assert.deepEqual(targets(g).at(-1).slice(0, 2), ['target', 0.7]);
+  assert.equal(taps().length, 1);
+});
+
+test('setBusSend ignores bad slots and unknown buses', (t) => {
+  const { ctx, routing, buses, addModule } = busSetup(t);
+  const { m, taps } = addModule();
+  const bus = buses.add();
+  const count = ctx.nodes.length;
+  for (const slot of [3, -1, 0.5, NaN, undefined]) routing.setBusSend(m, slot, { bus: bus.id });
+  routing.setBusSend(m, 0, { bus: 'b99' });
+  assert.equal(ctx.nodes.length, count);
+  assert.equal(taps().length, 0);
+  assert.equal(m.busSends[0].bus, null);
+});
+
+test('changing or clearing the bus retires the old bus send', (t) => {
+  const { routing, buses, addModule } = busSetup(t);
+  const { m, taps } = addModule();
+  const a = buses.add();
+  const b = buses.add();
+  routing.setBusSend(m, 0, { bus: a.id, level: 0.5 });
+  const [old] = taps();
+  routing.setBusSend(m, 0, { bus: b.id });
+  assert.deepEqual(targets(old).at(-1).slice(0, 2), ['target', 0]);
+  assert.equal(old.disconnected, 0);
+  const fresh = taps().at(-1);
+  assert.ok(fresh.connections.includes(b.input));
+  assert.deepEqual(targets(fresh).at(-1).slice(0, 2), ['target', 0.5]);
+  routing.setBusSend(m, 0, { bus: null });
+  assert.deepEqual(targets(fresh).at(-1).slice(0, 2), ['target', 0]);
+  t.mock.timers.tick(300);
+  assert.ok(old.disconnected >= 1);
+  assert.ok(fresh.disconnected >= 1);
+  assert.equal(m.busSends[0].bus, null);
+});
+
+test('clearBus resets every module bus send pointing at the bus', (t) => {
+  const { routing, buses, addModule } = busSetup(t);
+  const one = addModule();
+  const two = addModule();
+  const a = buses.add();
+  const b = buses.add();
+  routing.setBusSend(one.m, 0, { bus: a.id, level: 1 });
+  routing.setBusSend(two.m, 2, { bus: a.id, level: 1 });
+  routing.setBusSend(two.m, 1, { bus: b.id, level: 1 });
+  routing.clearBus(a.id);
+  assert.equal(one.m.busSends[0].bus, null);
+  assert.equal(two.m.busSends[2].bus, null);
+  assert.equal(two.m.busSends[1].bus, b.id);
+});
+
+test('detach also disconnects the bus sends', (t) => {
+  const { routing, buses, addModule } = busSetup(t);
+  const { m, taps } = addModule();
+  const bus = buses.add();
+  routing.setBusSend(m, 0, { bus: bus.id });
+  const [g] = taps();
+  routing.detach(m);
+  assert.ok(g.disconnected >= 1);
+});
+
+test('moveSend swaps slot data and the active sends follow without a new node', (t) => {
+  const { ctx, routing, addModule } = busSetup(t);
+  const { m, taps } = addModule();
+  const d = routing.addEffect('delay');
+  const r = routing.addEffect('reverb');
+  routing.setSend(m, 0, { fx: d.id, level: 0.2 });
+  routing.setSend(m, 2, { fx: r.id, level: 0.9 });
+  const [gd, gr] = taps();
+  const count = ctx.nodes.length;
+  routing.moveSend(m, 0, 2);
+  assert.deepEqual(m.sends[0], { fx: r.id, level: 0.9 });
+  assert.deepEqual(m.sends[2], { fx: d.id, level: 0.2 });
+  assert.equal(ctx.nodes.length, count);
+  assert.equal(gd.disconnected + gr.disconnected, 0);
+  // the active gains now belong to the new slots: a level change on slot 0 moves the reverb send
+  routing.setSend(m, 0, { level: 0.4 });
+  assert.deepEqual(targets(gr).at(-1).slice(0, 2), ['target', 0.4]);
+  routing.setSend(m, 2, { fx: null });
+  assert.deepEqual(targets(gd).at(-1).slice(0, 2), ['target', 0]);
+  assert.deepEqual(targets(gr).at(-1).slice(0, 2), ['target', 0.4]);
+});
+
+test('moveSend ignores invalid indexes', (t) => {
+  const { routing, addModule } = busSetup(t);
+  const { m } = addModule();
+  const d = routing.addEffect('delay');
+  routing.setSend(m, 0, { fx: d.id });
+  const before = JSON.stringify(m.sends);
+  for (const [a, b] of [[0, 5], [-1, 0], [0.5, 1], [0, NaN], [undefined, 1]]) routing.moveSend(m, a, b);
+  assert.equal(JSON.stringify(m.sends), before);
 });

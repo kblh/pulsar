@@ -3,14 +3,20 @@ import { clampLevel } from './mix.js';
 
 /** Effect slots per module. */
 export const SLOTS = 5;
+/** Bus send slots per module. */
+export const BUS_SLOTS = 3;
 const DEFAULT_LEVEL = 0.3;
+const BUS_DEFAULT_LEVEL = 0; // a bus send adds to the direct output: silent until raised
 const RETIRE_MS = 150; // long enough for a send's ramp to reach silence
 const TAIL_PAD_MS = 100;
 
-/** Effects and the module -> effect sends. Owns the effect instances and every send gain. */
-export function createRouting(ctx, master) {
+/**
+ * Effects, the module -> effect sends and the module -> bus sends. Owns the effect instances and every send gain;
+ * `buses` (from createBuses) is only looked up, never changed.
+ */
+export function createRouting(ctx, master, buses = null) {
   const effects = [];
-  const attached = new Map(); // module id -> { m, mix, active: [null | { fxId, send }] }
+  const attached = new Map(); // module id -> { m, mix, active: [null | { fxId, send }], busActive: [null | { busId, send }] }
   let counter = 0;
 
   function retire(entry) {
@@ -40,6 +46,36 @@ export function createRouting(ctx, master) {
     }
   }
 
+  function setBusSend(m, slot, patch = {}) {
+    const a = attached.get(m.id);
+    if (!a || !Number.isInteger(slot) || slot < 0 || slot >= BUS_SLOTS) return;
+    const s = m.busSends[slot];
+    const levelChanged = 'level' in patch;
+    if (levelChanged) s.level = clampLevel(patch.level);
+    if ('bus' in patch) s.bus = buses?.get(patch.bus) ? patch.bus : null;
+
+    let cur = a.busActive[slot];
+    if (cur && cur.busId !== s.bus) {
+      retire(cur);
+      cur = a.busActive[slot] = null;
+    }
+    if (!cur && s.bus) {
+      cur = a.busActive[slot] = { busId: s.bus, send: a.mix.send(buses.get(s.bus).input) };
+      cur.send.setLevel(s.level);
+    } else if (cur && levelChanged) {
+      cur.send.setLevel(s.level);
+    }
+  }
+
+  /** Swaps two effect send slots; the live send gains move with their data, so nothing is heard. */
+  function moveSend(m, from, to) {
+    const a = attached.get(m.id);
+    const ok = (i) => Number.isInteger(i) && i >= 0 && i < SLOTS;
+    if (!a || !ok(from) || !ok(to) || from === to) return;
+    [m.sends[from], m.sends[to]] = [m.sends[to], m.sends[from]];
+    [a.active[from], a.active[to]] = [a.active[to], a.active[from]];
+  }
+
   return {
     effects,
     addEffect(type, params) {
@@ -67,14 +103,25 @@ export function createRouting(ctx, master) {
     },
     attach(m, mix) {
       m.sends = Array.from({ length: SLOTS }, () => ({ fx: null, level: DEFAULT_LEVEL }));
-      attached.set(m.id, { m, mix, active: Array(SLOTS).fill(null) });
+      m.busSends = Array.from({ length: BUS_SLOTS }, () => ({ bus: null, level: BUS_DEFAULT_LEVEL }));
+      attached.set(m.id, { m, mix, active: Array(SLOTS).fill(null), busActive: Array(BUS_SLOTS).fill(null) });
     },
     detach(m) {
       const a = attached.get(m.id);
       if (!a) return;
-      for (const entry of a.active) entry?.send.disconnect();
+      for (const entry of [...a.active, ...a.busActive]) entry?.send.disconnect();
       attached.delete(m.id);
     },
     setSend,
+    setBusSend,
+    moveSend,
+    /** Clears every module's bus sends that point at `busId` (call before the bus goes away). */
+    clearBus(busId) {
+      for (const { m } of attached.values()) {
+        m.busSends.forEach((s, slot) => {
+          if (s.bus === busId) setBusSend(m, slot, { bus: null });
+        });
+      }
+    },
   };
 }

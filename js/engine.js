@@ -1,16 +1,24 @@
 import { createClock } from './clock.js';
 import { createTransport } from './transport.js';
-import { connectMix, clampVolume, clampPan } from './mix.js';
+import { connectMix, clampVolume, clampPan, rmsOf } from './mix.js';
 import { createRouting } from './sends.js';
+import { createBuses } from './buses.js';
+import { createInsertChain } from './insert-chain.js';
 import { loadWorklet, hasWorklet } from './worklet.js';
 import { createSequence } from './sequence.js';
 import { createTempo, STEPS_PER_BAR, stepDuration } from './timing.js';
 
+const RAMP = 0.02; // seconds, as in mix.js
+
 export function createEngine() {
   const ctx = new AudioContext();
   const ready = loadWorklet(ctx).then(() => {}); // never rejects: without the worklet only the bitcrusher is missing
+  // Everything (modules, effects, buses) sums into masterIn; masterIn -> master inserts -> master gain -> limiter.
+  const masterIn = ctx.createGain();
   const master = ctx.createGain();
   master.gain.value = 0.8;
+  const masterChain = createInsertChain(ctx, masterIn, master); // empty: a plain masterIn -> master connection
+  let masterVolume = 0.8;
   // A safety net, not a sound: nothing changes below the threshold; above it the sum of modules and effects is held
   // under full scale instead of clipping (which crackles).
   const limiter = ctx.createDynamicsCompressor();
@@ -24,11 +32,33 @@ export function createEngine() {
   const trim = ctx.createGain();
   trim.gain.value = 0.82;
   master.connect(limiter).connect(trim).connect(ctx.destination);
+  const masterMeter = ctx.createAnalyser ? ctx.createAnalyser() : null; // a tap after the master gain
+  let masterBuf = null;
+  if (masterMeter) {
+    masterMeter.fftSize = 512;
+    master.connect(masterMeter);
+    masterBuf = new Float32Array(masterMeter.fftSize);
+  }
+  const setMasterVolume = (v) => {
+    masterVolume = clampVolume(v);
+    master.gain.setTargetAtTime(masterVolume, ctx.currentTime, RAMP);
+  };
+  const masterBus = {
+    get volume() { return masterVolume; },
+    chain: masterChain,
+    setVolume: setMasterVolume,
+  };
   const modules = [];
   const tempo = createTempo();
   const transport = createTransport();
   const mixes = new Map();
-  const routing = createRouting(ctx, master);
+  const buses = createBuses(ctx, masterIn);
+  const routing = createRouting(ctx, masterIn, buses);
+  // Effective mute of a module: its own mute, or silenced by a solo elsewhere. Solo acts on modules only.
+  const applyMutes = () => {
+    const anySolo = modules.some((m) => m.solo);
+    for (const m of modules) mixes.get(m.id)?.setMute(m.muted || (anySolo && !m.solo));
+  };
   let sequence = null; // the song structure, at most one
   const clock = createClock(() => {
     for (const m of modules) m.tick(ctx, m.out, ctx.currentTime, tempo.state);
@@ -88,6 +118,32 @@ export function createEngine() {
     setFxEnabled: routing.setFxEnabled,
     removeEffect: routing.removeEffect,
     setSend: routing.setSend,
+    setBusSend: routing.setBusSend,
+    /** Swaps two effect send slots of a module (cosmetic: the sends are parallel). */
+    moveSend: routing.moveSend,
+    buses: buses.list,
+    addBus: (name) => buses.add(name),
+    removeBus(id) {
+      routing.clearBus(id);
+      buses.remove(id);
+    },
+    setBusVolume: (bus, v) => buses.setVolume(bus, v),
+    setBusPan: (bus, v) => buses.setPan(bus, v),
+    setBusMute: (bus, on) => buses.setMute(bus, on),
+    renameBus: (bus, name) => buses.rename(bus, name),
+    busLevel: (bus) => buses.level(bus),
+    masterBus,
+    setMasterVolume,
+    /** RMS after the master gain (before the limiter), 0..1 (0 without an analyser). */
+    masterLevel: () => (masterMeter ? rmsOf(masterMeter, masterBuf) : 0),
+    setMuted(m, on) {
+      m.muted = !!on;
+      applyMutes();
+    },
+    setSolo(m, on) {
+      m.solo = !!on;
+      applyMutes();
+    },
     stopAll: () => transport.stopAll(),
     playAll: () => transport.playAll(),
     isStopped: () => transport.isStopped(),
@@ -114,11 +170,14 @@ export function createEngine() {
       m.out.gain.value = m.outLevel ?? 0.4;
       m.volume = 1;
       m.pan = 0;
-      const mix = connectMix(ctx, m.out, master);
+      m.muted = m.muted === true;
+      m.solo = false; // solo is not saved
+      const mix = connectMix(ctx, m.out, masterIn);
       mixes.set(m.id, mix);
       routing.attach(m, mix);
       m.attach?.(ctx, m.out); // a module played by hand (the synth) schedules nothing itself
       modules.push(m);
+      applyMutes();
       if (m.type !== 'synth') transport.register(m); // the synth is an instrument: [stop all] leaves it playable
       syncClock();
     },
@@ -140,6 +199,7 @@ export function createEngine() {
       const m = modules[i];
       m.dispose();
       modules.splice(i, 1);
+      applyMutes();
       const mix = mixes.get(id);
       mixes.delete(id);
       const delay = m.disposeDelay ? m.disposeDelay() : 0;
