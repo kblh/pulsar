@@ -1024,7 +1024,7 @@ export function mountUi({ engine, effectsEl, modulesEl, synthsEl, sequenceEl, ad
     const saved = draft.load();
     if (saved) {
       await engine.ready; // a scene with a bitcrusher needs the worklet
-      const { skipped } = applyScene(engine, saved, sceneUi);
+      const { skipped } = applyScene(engine, saved, sceneUi, { stopped: true });
       say(skipped.length ? `restored your scene, skipped: ${skipped.join(', ')}` : 'restored your scene');
       // a page without a gesture cannot start audio: the first press does
       const wake = () => { engine.resume().catch(() => {}); };

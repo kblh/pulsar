@@ -21,13 +21,19 @@ export function defaultDownload(filename, text) {
 export function mountScenes({ engine, store, sceneUi, panelEl, say, titleEl = null, download = defaultDownload }) {
   let mode = null; // 'save' | 'load' | null
   let lastName = '';
+  const TITLE_KEY = 'pulsar.scene-id'; // the header title survives a reload together with the draft
+  const keep = (id) => { try { id === null ? localStorage.removeItem(TITLE_KEY) : localStorage.setItem(TITLE_KEY, String(id)); } catch { /* no storage */ } };
   let currentId = null; // the saved scene shown in the header
+  try { currentId = localStorage.getItem(TITLE_KEY); } catch { /* no storage */ }
   const showTitle = () => {
     if (!titleEl) return;
     const entry = currentId === null ? null : store.list().find((e) => e.id === currentId);
     if (!entry) currentId = null;
+    keep(currentId);
     titleEl.textContent = entry ? entry.name : '';
     titleEl.hidden = !entry;
+    const brandName = document.getElementById('brand-name');
+    if (brandName) brandName.hidden = !!entry; // a named scene replaces the PULSAR wordmark
   };
   let pendingDelete = null;
   let deleteTimer = null;
@@ -86,7 +92,7 @@ export function mountScenes({ engine, store, sceneUi, panelEl, say, titleEl = nu
       say(`"${entry.name}" could not be loaded`);
       return;
     }
-    const { skipped } = applyScene(engine, scene, sceneUi);
+    const { skipped } = applyScene(engine, scene, sceneUi, { stopped: true });
     lastName = entry.name;
     currentId = entry.id;
     say(skipped.length ? `loaded "${entry.name}", skipped: ${skipped.join(', ')}` : `loaded "${entry.name}"`);

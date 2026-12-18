@@ -47,6 +47,7 @@ header.bar button { min-height: 44px; min-width: 44px; color: var(--accent); }
 .logo-light { fill: var(--accent); }
 .logo-core { fill: color-mix(in srgb, var(--accent) 15%, white); }
 .logo-jet { stop-color: color-mix(in srgb, var(--accent) 20%, white); }
+#brand-name[hidden] { display: none; }
 .scene-title { color: var(--dim); text-transform: none; letter-spacing: 0.04em; overflow-wrap: anywhere; }
 .cursor { animation: blink 1s steps(1) infinite; }
 @keyframes blink { 50% { opacity: 0; } }

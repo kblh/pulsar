@@ -244,7 +244,7 @@ function applyParams(m, params) {
  * sends (`fxs` are the effects built so far, by saved position) and the running state. A module that cannot be finished
  * is removed again and the error is thrown. The caller adds the panel.
  */
-export function addModuleFromData(engine, e, { fxs = [] } = {}) {
+export function addModuleFromData(engine, e, { fxs = [], stopped = false } = {}) {
   const m = FACTORIES[e.type]();
   applyParams(m, e.params);
   m.name = e.name;
@@ -253,7 +253,7 @@ export function addModuleFromData(engine, e, { fxs = [] } = {}) {
     engine.setVolume(m, e.volume);
     engine.setPan(m, e.pan);
     e.sends.forEach((s, slot) => engine.setSend(m, slot, { fx: fxs[s.fx]?.id ?? null, level: s.level }));
-    if (!e.running) engine.setRunning(m, false); // not toggle: a module registered while [stop all] is active is stopped already
+    if (!e.running || stopped) engine.setRunning(m, false); // not toggle: a module registered while [stop all] is active is stopped already
   } catch (err) {
     try { engine.removeModule(m.id); } catch { /* already gone */ }
     throw err;
@@ -264,9 +264,10 @@ export function addModuleFromData(engine, e, { fxs = [] } = {}) {
 /**
  * Replaces the current setup with a validated scene.
  * `ui` = { clear(), addFxPanel(fx), addModulePanel(m), addSequencePanel?(sequence) }; clear() must remove every module, effect and the sequence.
+ * `stopped` builds every module switched off, to be started by hand.
  * Parts that fail to build are skipped (and reported), never left half-built.
  */
-export function applyScene(engine, scene, ui) {
+export function applyScene(engine, scene, ui, { stopped = false } = {}) {
   const skipped = [];
   ui.clear();
   engine.setTempo(scene.tempo ?? DEFAULT_TEMPO); // a scene without a tempo plays at the modules' own
@@ -293,7 +294,7 @@ export function applyScene(engine, scene, ui) {
   scene.modules.forEach((e, i) => {
     let m = null;
     try {
-      m = addModuleFromData(engine, e, { fxs });
+      m = addModuleFromData(engine, e, { fxs, stopped });
       ui.addModulePanel(m);
       built[i] = m.id;
     } catch {
