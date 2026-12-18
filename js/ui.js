@@ -12,7 +12,8 @@ import { cleanName, NAME_MAX, serializeModule, cloneModuleData, addModuleFromDat
 import { createSwitch } from './switch.js';
 import { createVuMeter } from './vu-meter.js';
 import { mountScenes, defaultDownload } from './scenes-ui.js';
-import { serializeScene, applyScene } from './scene.js';
+import { serializeScene, applyScene, validateScene } from './scene.js';
+import { randomScene as makeRandomScene } from './random-scene.js';
 import { addMenuItems, menuItem, createMenu, createStatus } from './menu.js';
 import { shouldHandleSpace } from './keys.js';
 import { ACCENTS, deriveTheme } from './theme.js';
@@ -923,39 +924,63 @@ export function mountUi({ engine, effectsEl, mixerEl = null, modulesEl, synthsEl
     },
   });
 
-  let newTimer = null;
+  const confirmTimers = new Set();
+  const randomScene = async () => {
+    await engine.resume();
+    await engine.ready; // a scene with a bitcrusher needs the worklet
+    const { scene } = validateScene(makeRandomScene(Math.random, { worklet: engine.hasWorklet() }));
+    if (!scene) return;
+    scenes?.reset(); // a random scene has no name until it is saved
+    applyScene(engine, scene, sceneUi);
+    say('random scene');
+  };
   createMenu({
     button: menuBtn,
     panel: mainMenuEl,
     render(panel, close) {
-      clearTimeout(newTimer);
-      let armed = false;
+      for (const t of confirmTimers) clearTimeout(t);
+      confirmTimers.clear();
       const isEmpty = () => !engine.modules.length && !engine.effects.length && !engine.sequence;
-      const newItem = menuItem({
-        icon: 'new',
-        label: 'new scene',
-        keepOpen: true,
-        onSelect() {
-          if (isEmpty()) return close();
-          if (!armed) { // a second tap confirms: this empties the whole scene
-            armed = true;
-            setIcon(newItem, 'check');
-            newItem.querySelector('span').textContent = 'sure? tap again';
-            newTimer = setTimeout(() => {
-              armed = false;
-              setIcon(newItem, 'new');
-              newItem.querySelector('span').textContent = 'new scene';
-            }, 5000);
-            return undefined;
-          }
-          clearTimeout(newTimer);
-          sceneUi.clear();
-          engine.setTempo(DEFAULT_TEMPO);
-          return close();
-        },
+      // a row that empties the scene: the second tap confirms (an empty scene needs no confirmation)
+      const confirmItem = (iconName, label, run) => {
+        let armed = false;
+        let timer = null;
+        const item = menuItem({
+          icon: iconName,
+          label,
+          keepOpen: true,
+          onSelect() {
+            if (isEmpty()) {
+              run();
+              return close();
+            }
+            if (!armed) {
+              armed = true;
+              setIcon(item, 'check');
+              item.querySelector('span').textContent = 'sure? tap again';
+              timer = setTimeout(() => {
+                armed = false;
+                setIcon(item, iconName);
+                item.querySelector('span').textContent = label;
+              }, 5000);
+              confirmTimers.add(timer);
+              return undefined;
+            }
+            clearTimeout(timer);
+            run();
+            return close();
+          },
+        });
+        return item;
+      };
+      const newItem = confirmItem('new', 'new scene', () => {
+        sceneUi.clear();
+        scenes?.reset();
+        engine.setTempo(DEFAULT_TEMPO);
       });
+      const randomItem = confirmItem('dice', 'random scene', randomScene);
       const sep = () => el('div', { className: 'menu-sep', role: 'separator' });
-      panel.append(newItem);
+      panel.append(newItem, sep(), randomItem);
       if (scenes) {
         panel.append(sep(), menuItem({ icon: 'load', label: 'load', onSelect: () => scenes.openLoad() }));
         panel.append(sep(), menuItem({ icon: 'save', label: 'save', onSelect: () => scenes.openSave() }));

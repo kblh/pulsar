@@ -278,5 +278,9 @@ export function mountScenes({ engine, store, sceneUi, panelEl, say, titleEl = nu
     }
   }
   render();
-  return { openSave: () => setMode('save'), openLoad: () => setMode('load') };
+  return {
+    openSave: () => setMode('save'),
+    openLoad: () => setMode('load'),
+    reset() { currentId = null; lastName = ''; showTitle(); }, // a new scene has no name until it is saved
+  };
 }
