@@ -17,7 +17,11 @@ export function stubCtx() {
   };
   const mk = (kind, extra = {}) => {
     const node = { kind, connections: [], disconnected: 0, ...extra,
-      connect(x) { node.connections.push(x); return x; }, disconnect() { node.disconnected++; } };
+      connect(x) { node.connections.push(x); return x; }, disconnect(x) {
+        node.disconnected++;
+        if (x === undefined) node.connections.length = 0;
+        else { const i = node.connections.indexOf(x); if (i >= 0) node.connections.splice(i, 1); }
+      } };
     nodes.push(node);
     return node;
   };
