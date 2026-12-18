@@ -7,7 +7,7 @@ import { DRUM_SOUNDS } from './synth.js';
 import { createKeyboard } from './keyboard.js';
 import { createCircle } from './circle.js';
 import { WAVES, ROOTS } from './options.js';
-import { cleanName, NAME_MAX, serializeModule, addModuleFromData, MAX_MODULES, MAX_EFFECTS } from './scene.js';
+import { cleanName, NAME_MAX, serializeModule, cloneModuleData, addModuleFromData, MAX_MODULES, MAX_EFFECTS } from './scene.js';
 import { createSwitch } from './switch.js';
 import { createVuMeter } from './vu-meter.js';
 import { mountScenes, defaultDownload } from './scenes-ui.js';
@@ -25,7 +25,7 @@ import { createKnob } from './knob.js';
 import { createEnvelopeEditor } from './envelope.js';
 import { splitRoot, joinRoot, formatCents } from './hud.js';
 import { createPedal } from './pedal.js';
-import { SLOTS } from './sends.js';
+import { SLOTS, BUS_SLOTS, busOptions, busSig } from './sends.js';
 import { FX_TYPES, FX_NEEDS_WORKLET } from './fx.js';
 import { FX_LABELS } from './fx-fields.js';
 import { mountSequenceCard } from './sequence-ui.js';
@@ -332,6 +332,29 @@ function sendRow(engine, m, slot, newEffect) {
   return { row: field(`send ${slot + 1}`, el('div', { className: 'send' }, sel, fresh, level.node)), fill };
 }
 
+/** One bus send slot: a bus select (rebuilt by fill() when buses come and go) and a level knob. */
+function busSendRow(engine, m, slot) {
+  const sel = el('select');
+  const fill = () => {
+    sel.replaceChildren(...busOptions(engine.buses).map((o) => el('option', { value: o.value, textContent: o.text })));
+    sel.value = m.busSends[slot].bus ?? '';
+  };
+  sel.onchange = () => {
+    engine.setBusSend(m, slot, { bus: sel.value || null });
+    sel.value = m.busSends[slot].bus ?? '';
+  };
+  fill();
+  sel.setAttribute('aria-label', `bus send ${slot + 1} target`);
+  const level = createKnob({
+    min: 0, max: 1, step: 0.01, format: pct, ariaLabel: `bus send ${slot + 1} level`, value: m.busSends[slot].level, defaultValue: 0,
+    onInput: (v) => {
+      engine.setBusSend(m, slot, { level: v });
+      level.set(m.busSends[slot].level);
+    },
+  });
+  return { row: field(`bus send ${slot + 1}`, el('div', { className: 'send' }, sel, level.node)), fill };
+}
+
 const NOTE_NAMES = ['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'];
 const midiName = (n) => `${NOTE_NAMES[n % 12]}${Math.floor(n / 12) - 1}`;
 
@@ -604,7 +627,9 @@ export function mountUi({ engine, effectsEl, modulesEl, synthsEl, sequenceEl, ad
     },
   });
   const sendFills = new Map(); // module id -> fill functions of its send selects
+  const busFills = new Map(); // module id -> fill functions of its bus send selects
   let effectsSig = '';
+  let busesSig = '';
 
   function removeFxPanel(id) {
     engine.removeEffect(id);
@@ -632,6 +657,7 @@ export function mountUi({ engine, effectsEl, modulesEl, synthsEl, sequenceEl, ad
   function removeModulePanel(id) {
     engine.removeModule(id);
     sendFills.delete(id);
+    busFills.delete(id);
     const entry = panels.get(id);
     if (entry && detail.current() === entry.card) detail.close();
     entry?.card.node.remove();
@@ -709,14 +735,9 @@ export function mountUi({ engine, effectsEl, modulesEl, synthsEl, sequenceEl, ad
       label: 'clone',
       onSelect: () => {
         if (engine.modules.length >= MAX_MODULES) return say(`at most ${MAX_MODULES} modules`);
-        const index = new Map(engine.effects.map((fx, i) => [fx.id, i]));
-        const data = {
-          ...serializeModule(m, engine.stoppedByTransport),
-          name: cleanName(`${m.name ?? m.type} copy`, m.type),
-          sends: (m.sends ?? []).map((s) => ({ fx: index.has(s.fx) ? index.get(s.fx) : null, level: s.level })),
-        };
+        const data = cloneModuleData(m, { effects: engine.effects, buses: engine.buses, stoppedByTransport: engine.stoppedByTransport });
         try {
-          addPanel(addModuleFromData(engine, data, { fxs: engine.effects }));
+          addPanel(addModuleFromData(engine, data, { fxs: engine.effects, buses: engine.buses }));
         } catch {
           say('could not clone the module');
         }
@@ -744,10 +765,13 @@ export function mountUi({ engine, effectsEl, modulesEl, synthsEl, sequenceEl, ad
     const live = []; // updaters of the interactive controls (step grids, keyboard)
     const grid = el('div', { className: 'grid' }, ...rows.map((r) => r.node));
     const sends = Array.from({ length: SLOTS }, (_, slot) => sendRow(engine, m, slot, addEffect));
+    const busSends = Array.from({ length: BUS_SLOTS }, (_, slot) => busSendRow(engine, m, slot));
     sendFills.set(m.id, sends.map((x) => x.fill));
+    busFills.set(m.id, busSends.map((x) => x.fill));
     const controls = [
       ...{ melodic: melodicControls, rhythmic: rhythmicControls, drone: droneControls, synth: synthControls }[m.type](m, live),
       group('sends', ...sends.map((x) => x.row)),
+      group('bus sends', ...busSends.map((x) => x.row)),
     ];
     // the pattern view joins the rhythm section when the module has one (a melodic module), so it is one tab on a phone
     const rhythmGroup = controls.find((c) => c.classList?.contains('group') && c.querySelector('.group-title')?.textContent === 'rhythm');
@@ -995,6 +1019,11 @@ export function mountUi({ engine, effectsEl, modulesEl, synthsEl, sequenceEl, ad
     if (sig !== effectsSig) {
       effectsSig = sig;
       for (const fills of sendFills.values()) fills.forEach((f) => f());
+    }
+    const bSig = busSig(engine.buses);
+    if (bSig !== busesSig) {
+      busesSig = bSig;
+      for (const fills of busFills.values()) fills.forEach((f) => f());
     }
     for (const { card, fx, bypass, pedal } of fxCards.values()) {
       card.setTitle(fx.name);

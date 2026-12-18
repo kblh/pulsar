@@ -487,3 +487,20 @@ test('cleanModule cleans bus sends and mute', () => {
   const plain = cleanModule({ type: 'drone', busSends: [{ bus: 0, level: 0.7 }] });
   assert.deepEqual(plain.busSends, [{ bus: null, level: 0.7 }, { bus: null, level: 0 }, { bus: null, level: 0 }], 'without a bus remap every bus send is empty');
 });
+
+test('cloneModuleData keeps effect and bus sends by position, drops mute and renames', async () => {
+  const { cloneModuleData, addModuleFromData } = await import('../js/scene.js');
+  const m = createMelodicModule();
+  m.sends = [{ fx: 'f2', level: 0.4 }, { fx: null, level: 0 }];
+  m.busSends = [{ bus: 'b2', level: 0.5 }, { bus: null, level: 0 }, { bus: null, level: 0 }];
+  m.muted = true;
+  const effects = [{ id: 'f1' }, { id: 'f2' }];
+  const buses = [{ id: 'b1' }, { id: 'b2' }];
+  const data = cloneModuleData(m, { effects, buses });
+  assert.equal(data.sends[0].fx, 1);
+  assert.deepEqual(data.busSends[0], { bus: 1, level: 0.5 });
+  assert.equal(data.busSends[1].bus, null);
+  assert.ok(!data.muted);
+  assert.match(data.name, /copy$/);
+  void addModuleFromData;
+});

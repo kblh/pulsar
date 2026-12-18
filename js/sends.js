@@ -5,6 +5,11 @@ import { clampLevel } from './mix.js';
 export const SLOTS = 5;
 /** Bus send slots per module. */
 export const BUS_SLOTS = 3;
+
+/** The options of a bus-send select: a dash (no bus) and one per bus. */
+export const busOptions = (buses) => [{ value: '', text: '—' }, ...buses.map((b) => ({ value: b.id, text: b.name }))];
+/** Changes when a bus comes, goes or is renamed (the cue to refill bus-send selects). */
+export const busSig = (buses) => buses.map((b) => `${b.id}:${b.name}`).join();
 const DEFAULT_LEVEL = 0.3;
 const BUS_DEFAULT_LEVEL = 0; // a bus send adds to the direct output: silent until raised
 const RETIRE_MS = 150; // long enough for a send's ramp to reach silence

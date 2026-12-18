@@ -322,3 +322,14 @@ test('moveSend ignores invalid indexes', (t) => {
   for (const [a, b] of [[0, 5], [-1, 0], [0.5, 1], [0, NaN], [undefined, 1]]) routing.moveSend(m, a, b);
   assert.equal(JSON.stringify(m.sends), before);
 });
+
+test('busOptions lists a dash and one option per bus; busSig changes with ids and names', async () => {
+  const { busOptions, busSig } = await import('../js/sends.js');
+  const buses = [{ id: 'b1', name: 'drums' }, { id: 'b2', name: 'verb' }];
+  assert.deepEqual(busOptions(buses), [{ value: '', text: '—' }, { value: 'b1', text: 'drums' }, { value: 'b2', text: 'verb' }]);
+  assert.deepEqual(busOptions([]), [{ value: '', text: '—' }]);
+  const a = busSig(buses);
+  assert.notEqual(a, busSig([buses[0], { id: 'b2', name: 'room' }]));
+  assert.notEqual(a, busSig([buses[0]]));
+  assert.equal(a, busSig(buses.map((b) => ({ ...b }))));
+});

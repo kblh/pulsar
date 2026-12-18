@@ -11,3 +11,7 @@ test('every section has a known icon, the five asked for among them', () => {
 test('an unknown section falls back to the list icon', () => {
   assert.equal(sectionIcon('whatever'), 'list');
 });
+
+test('bus sends share the sends icon', () => {
+  assert.equal(sectionIcon('bus sends'), 'sends');
+});

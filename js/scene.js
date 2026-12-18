@@ -43,6 +43,18 @@ export function serializeModule(m, stoppedByTransport = () => false) {
   };
 }
 
+/** A module as data for a copy in the same engine: sends point at effects and buses by position; no mute. */
+export function cloneModuleData(m, { effects = [], buses = [], stoppedByTransport = () => false } = {}) {
+  const fxIndex = new Map(effects.map((fx, i) => [fx.id, i]));
+  const busIndex = new Map(buses.map((b, i) => [b.id, i]));
+  return {
+    ...serializeModule(m, stoppedByTransport),
+    name: cleanName(`${m.name ?? m.type} copy`, m.type),
+    sends: (m.sends ?? []).map((s) => ({ fx: fxIndex.has(s.fx) ? fxIndex.get(s.fx) : null, level: s.level })),
+    busSends: (m.busSends ?? []).map((s) => ({ bus: busIndex.has(s.bus) ? busIndex.get(s.bus) : null, level: s.level })),
+  };
+}
+
 const emptyBusSend = (s) => s.bus === null && s.level === 0;
 const insertsOf = (chain) => (chain?.toData ? clone(chain.toData()) : []);
 
