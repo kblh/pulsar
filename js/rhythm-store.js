@@ -20,6 +20,11 @@ export const BUILT_IN_RHYTHMS = [
   { id: 'tizita', name: 'Tizita', voices: { kick: 'x.....x.x...', snare: '...x.....x..', hat: 'x.x.x.x.x.x.' } },
   { id: 'ambassel', name: 'Ambassel', voices: { kick: 'x..x....x...', snare: '...x..x..x..', hat: 'x..x.xx..x.x' } },
   { id: 'bati', name: 'Bati', voices: { kick: 'x..x....', snare: '....x.x.', hat: 'xxxxxxxx' } },
+  // Arabic iqa'at (dum = kick, tak = snare), 8-step sketches
+  { id: 'maqsum', name: 'Maqsum', voices: { kick: 'x...x...', snare: '..xx..x.', hat: 'x.x.x.x.' } },
+  { id: 'baladi', name: 'Baladi', voices: { kick: 'xx..x...', snare: '...x..x.', hat: 'x.x.x.x.' } },
+  { id: 'saidi', name: 'Saidi', voices: { kick: 'x..xx...', snare: '.xx..x..', hat: 'x.x.x.x.' } },
+  { id: 'malfuf', name: 'Malfuf', voices: { kick: 'x.......', snare: '...x..x.', hat: 'x.x.x.x.' } },
   { id: 'four-on-floor', name: 'Four on the floor', voices: { kick: RHYTHM_PRESETS.fourOnFloor, snare: '....x.......x...', hat: RHYTHM_PRESETS.offbeat } },
 ];
 
