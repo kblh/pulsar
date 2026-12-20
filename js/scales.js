@@ -11,6 +11,13 @@ export const SCALES = {
   pentatonicMajor: [0, 2, 4, 7, 9],
   pentatonicMinor: [0, 3, 5, 7, 10],
   blues: [0, 3, 5, 6, 7, 10],
+  // Ethiopian qenet (pentatonic, 12-TET approximations)
+  tezeta: [0, 2, 4, 7, 9], // tizita major
+  tezetaMinor: [0, 2, 3, 7, 8],
+  bati: [0, 4, 5, 7, 11],
+  batiMinor: [0, 3, 5, 7, 10],
+  ambassel: [0, 1, 5, 7, 8],
+  anchihoye: [0, 1, 5, 6, 10],
   chromatic: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
 };
 

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseNote, buildPitchPool, midiToFreq, parsePitchClass, pitchClasses, toggleClass } from '../js/scales.js';
+import { SCALES, parseNote, buildPitchPool, midiToFreq, parsePitchClass, pitchClasses, toggleClass } from '../js/scales.js';
 
 test('parseNote parses names', () => {
   assert.equal(parseNote('C4'), 60);
@@ -100,4 +100,9 @@ test('melodicPool: one octave moved by the octave knob, repeated upward', async 
   assert.deepEqual(melodicPool({ ...cfg, octave: 1 }, 0), [60, 63, 65, 67, 70]);
   assert.deepEqual(melodicPool({ ...cfg, octave: -9 }, 1), [12, 15, 17, 19, 22, 24, 27, 29, 31, 34]); // clamped to -3
   assert.deepEqual(melodicPool({ mode: 'notes', notes: 'C4 E4' }, 2), [60, 64, 72, 76, 84, 88]);
+});
+
+test('the Ethiopian scales are available and tezeta is C D E G A', () => {
+  for (const k of ['tezeta', 'tezetaMinor', 'bati', 'batiMinor', 'ambassel', 'anchihoye']) assert.ok(SCALES[k], k);
+  assert.deepEqual(buildPitchPool({ mode: 'scale', root: 'C', scale: 'tezeta', octaves: 1, baseOctave: 4 }), [60, 62, 64, 67, 69]);
 });
