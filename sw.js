@@ -1,4 +1,4 @@
-const CACHE = 'pulsar-v131';
+const CACHE = 'pulsar-v132';
 const FILES = [
   './', 'index.html', 'css/style.css', 'manifest.webmanifest',
   'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png',
@@ -9,7 +9,7 @@ const FILES = [
   'js/fx-fields.js', 'js/crush.js', 'js/slide.js', 'js/section-nav.js', 'js/worklet.js', 'js/bitcrusher.worklet.js',
   'js/sequence.js', 'js/sequence-ui.js', 'js/module-file.js',
   'js/background.js', 'js/knob.js', 'js/pedal.js', 'js/switch.js', 'js/step-grid.js', 'js/keyboard.js', 'js/circle.js', 'js/rhythm-circle.js', 'js/rhythm-store.js',
-  'js/play-pads.js', 'js/tonnetz.js', 'js/random-scene.js', 'js/icons.js', 'js/menu.js', 'js/keys.js', 'js/theme.js', 'js/draft-store.js', 'js/vu-meter.js', 'js/app-icon.js',
+  'js/play-pads.js', 'js/tonnetz.js', 'js/random-scene.js', 'js/inherit.js', 'js/icons.js', 'js/menu.js', 'js/keys.js', 'js/theme.js', 'js/draft-store.js', 'js/vu-meter.js', 'js/app-icon.js',
 ];
 
 self.addEventListener('install', (e) => {

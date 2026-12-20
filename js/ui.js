@@ -32,6 +32,7 @@ import { FX_TYPES, FX_NEEDS_WORKLET } from './fx.js';
 import { FX_LABELS } from './fx-fields.js';
 import { mountSequenceCard } from './sequence-ui.js';
 import { createDetail } from './detail.js';
+import { inheritedParams } from './inherit.js';
 import { createMelodicModule, createRhythmicModule, createDroneModule, createSynthModule } from './module.js';
 import { createPlayPads } from './play-pads.js';
 import { createSectionNav } from './section-nav.js';
@@ -909,10 +910,11 @@ export function mountUi({ engine, effectsEl, mixerEl = null, modulesEl, synthsEl
   setIcon(addBtn, 'plus', 'add');
   setIcon(menuBtn, 'menu', 'menu');
   const addActions = {
-    melodic: () => add(createMelodicModule),
-    rhythmic: () => add(createRhythmicModule),
-    drone: () => add(createDroneModule),
-    synth: () => add(createSynthModule),
+    // a new module takes over the key, scale and rhythm of the ones already there
+    melodic: () => add(() => createMelodicModule(inheritedParams('melodic', engine.modules))),
+    rhythmic: () => add(() => createRhythmicModule(inheritedParams('rhythmic', engine.modules))),
+    drone: () => add(() => createDroneModule(inheritedParams('drone', engine.modules))),
+    synth: () => add(() => createSynthModule(inheritedParams('synth', engine.modules))),
     sequence: () => {
       let seq;
       try {
