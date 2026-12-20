@@ -2,6 +2,14 @@ import { iconButton } from './icons.js';
 import { serializeScene, applyScene, cleanName } from './scene.js';
 import { sceneToFile, scenesToFile, parseSceneFile, uniqueName, MAX_FILE_BYTES } from './scene-file.js';
 
+const ADJ = ['blue', 'dark', 'silver', 'golden', 'quiet', 'slow', 'broken', 'hollow', 'velvet', 'neon', 'distant', 'frozen', 'lazy', 'wild', 'pale', 'electric', 'lost', 'soft', 'burning', 'midnight', 'rusty', 'hidden', 'amber', 'cosmic'];
+const NOUN = ['moon', 'tree', 'river', 'ghost', 'storm', 'garden', 'echo', 'dream', 'machine', 'ocean', 'signal', 'desert', 'mirror', 'comet', 'forest', 'engine', 'shadow', 'tide', 'lantern', 'orbit', 'bloom', 'harbor', 'thunder', 'drift'];
+/** A 1-2 word English name such as "blue moon" or "dark tree". */
+export function randomName(rnd = Math.random) {
+  const pick = (a) => a[Math.floor(rnd() * a.length)];
+  return rnd() < 0.2 ? pick(NOUN) : `${pick(ADJ)} ${pick(NOUN)}`;
+}
+
 function el(tag, props = {}, ...children) {
   const e = Object.assign(document.createElement(tag), props);
   e.append(...children);
@@ -194,10 +202,12 @@ export function mountScenes({ engine, store, sceneUi, panelEl, say, titleEl = nu
     ok.onclick = () => doSave(input.value);
     const cancel = iconButton('close', { label: 'cancel' });
     cancel.onclick = () => toggleMode('save');
+    const dice = iconButton('dice', { label: 'random name' });
+    dice.onclick = () => { input.value = randomName(); input.focus(); };
     const exportFile = iconButton('export', { label: 'export file' });
     exportFile.onclick = () => exportCurrent(input.value);
     queueMicrotask(() => input.focus());
-    return el('div', { className: 'row' }, el('label', { textContent: 'save as' }), input, ok, exportFile, cancel);
+    return el('div', { className: 'row' }, el('label', { textContent: 'save as' }), input, dice, ok, exportFile, cancel);
   }
 
   function sceneRow(entry) {
