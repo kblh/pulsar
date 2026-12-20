@@ -56,6 +56,9 @@ export const FX_FIELDS = {
   ],
 };
 
+/** Parameters shown as an on/off switch on the pedal instead of a knob. */
+export const FX_SWITCHES = { delay: ['sync'] };
+
 /** The text of the add-menu button. */
 export const FX_LABELS = { delay: 'delay', reverb: 'reverb', eq: 'eq', chorus: 'chorus', vibrato: 'vibrato', tremolo: 'tremolo', distortion: 'drive', bitcrusher: 'crusher' };
 

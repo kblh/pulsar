@@ -5,7 +5,7 @@ const RAMP = 0.02; // seconds; parameter changes never jump
 const MAX_TAIL_MS = 20000;
 
 export const FX_DEFAULTS = {
-  delay: { time: 350, feedback: 0.4, tone: 4000, return: 0.5, pingpong: 0 },
+  delay: { time: 350, feedback: 0.4, tone: 4000, return: 0.5, pingpong: 0, sync: 0 },
   reverb: { decay: 2.5, damping: 0.5, return: 0.5, width: 1 },
   eq: { low: 0, mid: 0, high: 0, midFreq: 1000, return: 0.5 },
   distortion: { drive: 0.4, shape: 0.3, tone: 5000, return: 0.5 },
@@ -16,7 +16,7 @@ export const FX_DEFAULTS = {
 };
 
 export const FX_RANGES = {
-  delay: { time: [10, 2000], feedback: [0, 0.9], tone: [200, 12000], return: [0, 1], pingpong: [0, 1] },
+  delay: { time: [10, 2000], feedback: [0, 0.9], tone: [200, 12000], return: [0, 1], pingpong: [0, 1], sync: [0, 1] },
   reverb: { decay: [0.3, 10], damping: [0, 1], return: [0, 1], width: [0, 1] },
   eq: { low: [-12, 12], mid: [-12, 12], high: [-12, 12], midFreq: [200, 5000], return: [0, 1] },
   distortion: { drive: [0, 1], shape: [0, 1], tone: [500, 12000], return: [0, 1] },
@@ -55,12 +55,25 @@ export function delayLoopGain({ feedback, pingpong }) {
   return fb * (1 - pp + pp);
 }
 
+// Delays that follow the global tempo: while `sync` is on their time is an eighth note at the global BPM.
+const syncedDelays = new Set();
+let fxBpm = 120;
+/** The delay time (ms) of an eighth note at `bpm`, kept inside the delay's range. */
+export const syncedDelayMs = (bpm) => Math.min(2000, Math.max(10, 30000 / bpm));
+/** Tells the effects the global tempo; delays with `sync` on retime themselves. */
+export function setFxTempo(bpm) {
+  if (!Number.isFinite(bpm) || bpm <= 0) return;
+  fxBpm = bpm;
+  for (const d of syncedDelays) d.retime();
+}
+
 export function createDelay(ctx, params) {
   const p = accept('delay', params);
   const input = ctx.createGain();
   input.gain.value = 1;
   const delay = ctx.createDelay(2);
-  delay.delayTime.value = p.time / 1000;
+  const timeMs = () => (p.sync >= 0.5 ? syncedDelayMs(fxBpm) : p.time);
+  delay.delayTime.value = timeMs() / 1000;
   const tone = ctx.createBiquadFilter();
   tone.type = 'lowpass';
   tone.Q.value = -3; // dB: the default (+1 dB) peaks above 1 and, inside the feedback loop, makes it unstable
@@ -104,7 +117,11 @@ export function createDelay(ctx, params) {
   };
   let enabled = true;
   const tailMs = () =>
-    p.feedback <= 0 ? p.time : Math.min(MAX_TAIL_MS, (p.time * Math.log(0.001)) / Math.log(p.feedback));
+    p.feedback <= 0 ? timeMs() : Math.min(MAX_TAIL_MS, (timeMs() * Math.log(0.001)) / Math.log(p.feedback));
+  const self = {
+    retime: () => ramp(delay.delayTime, timeMs() / 1000),
+  };
+  if (p.sync >= 0.5) syncedDelays.add(self);
 
   return {
     type: 'delay',
@@ -121,7 +138,10 @@ export function createDelay(ctx, params) {
       const v = clampFxParam('delay', key, value);
       if (v === null) return;
       p[key] = v;
-      if (key === 'time') ramp(delay.delayTime, v / 1000);
+      if (key === 'time' || key === 'sync') {
+        if (p.sync >= 0.5) syncedDelays.add(self); else syncedDelays.delete(self);
+        self.retime();
+      }
       else if (key === 'feedback' || key === 'pingpong') applyMix();
       else if (key === 'tone') ramp(tone.frequency, v);
       else if (key === 'return' && enabled) ramp(ret.gain, v);
@@ -129,6 +149,7 @@ export function createDelay(ctx, params) {
     tailMs,
     dispose: () => ret.gain.setTargetAtTime(0, ctx.currentTime, tailMs() / 4000),
     disconnect() {
+      syncedDelays.delete(self);
       for (const n of [input, straightIn, ppIn, toLeft, delay, tone, feedback, swapIn, swapOut, cross, ret]) n.disconnect();
     },
   };

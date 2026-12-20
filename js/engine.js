@@ -6,6 +6,7 @@ import { createBuses } from './buses.js';
 import { createInsertChain } from './insert-chain.js';
 import { loadWorklet, hasWorklet } from './worklet.js';
 import { createSequence } from './sequence.js';
+import { setFxTempo } from './fx.js';
 import { createTempo, STEPS_PER_BAR, stepDuration } from './timing.js';
 
 const RAMP = 0.02; // seconds, as in mix.js
@@ -122,7 +123,10 @@ export function createEngine() {
     get sequence() { return sequence; },
     /** The global tempo ({ on, bpm }); modules play at it while `on`. */
     tempo: tempo.state,
-    setTempo: (partial) => tempo.set(partial),
+    setTempo: (partial) => {
+      tempo.set(partial);
+      setFxTempo(tempo.state.bpm); // delays with sync on follow it
+    },
     setRunning,
     addSequence(data) {
       if (sequence) throw new Error('there is already a sequence');

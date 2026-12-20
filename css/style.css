@@ -178,6 +178,7 @@ header.bar button { min-height: 44px; min-width: 44px; color: var(--accent); }
 .knob-pointer { stroke: #f2f2f2; stroke-width: 3; stroke-linecap: round; }
 .knob.active .knob-cap { fill: #3a3a3a; }
 .pedal-plate { width: 100%; padding: 6px 0; text-align: center; background: rgba(0, 0, 0, 0.28); border: 1px solid rgba(255, 255, 255, 0.12); border-radius: 6px; }
+.pedal-sync { display: inline-flex; align-items: center; gap: 6px; margin-left: 12px; font-size: 0.75em; vertical-align: middle; }
 .pedal-name { font-size: 15px; font-weight: 700; letter-spacing: 0.3em; text-indent: 0.3em; color: var(--fg); }
 .pedal-foot { display: flex; flex-direction: column; align-items: center; gap: 10px; margin-top: 4px; }
 .pedal-led { width: 12px; height: 12px; border-radius: 50%; background: #ff3b30; box-shadow: 0 0 10px 2px rgba(255, 59, 48, 0.8), inset 0 1px 2px rgba(255, 255, 255, 0.6); }

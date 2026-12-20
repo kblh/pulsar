@@ -635,3 +635,17 @@ test('vibrato: speed changes only how fast the pitch wobbles, not how far (swing
     assert.ok(vibratoBase(sp, d) + vibratoSwing(sp, d) <= 0.05 + 1e-9, 'fits the delay line');
   }
 });
+
+test('a delay with sync follows the global tempo as an eighth note', async () => {
+  const { setFxTempo, syncedDelayMs } = await import('../js/fx.js');
+  assert.equal(syncedDelayMs(120), 250);
+  assert.equal(syncedDelayMs(20), 1500);
+  assert.equal(syncedDelayMs(1000), 30); // never below the delay's range
+  const ctx = stubCtx();
+  const d = createDelay(ctx, { time: 700, sync: 1 });
+  setFxTempo(100);
+  assert.equal(d.tailMs(), 300 * Math.log(0.001) / Math.log(0.4)); // the synced 300 ms, not the knob's 700
+  d.setParam('sync', 0);
+  assert.equal(d.tailMs(), 700 * Math.log(0.001) / Math.log(0.4));
+  d.disconnect();
+});

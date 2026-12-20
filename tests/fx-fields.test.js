@@ -1,13 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { FX_TYPES, FX_DEFAULTS, FX_RANGES } from '../js/fx.js';
-import { FX_FIELDS, FX_LABELS } from '../js/fx-fields.js';
+import { FX_FIELDS, FX_LABELS, FX_SWITCHES } from '../js/fx-fields.js';
 
 test('every effect type has UI fields for exactly its parameters, matching the ranges', () => {
   for (const type of FX_TYPES) {
     const fields = FX_FIELDS[type];
     assert.ok(Array.isArray(fields), `fields for ${type}`);
-    assert.deepEqual(fields.map((f) => f.key).sort(), Object.keys(FX_DEFAULTS[type]).sort(), type);
+    assert.deepEqual(fields.map((f) => f.key).sort(), Object.keys(FX_DEFAULTS[type]).filter((k) => !FX_SWITCHES[type]?.includes(k)).sort(), type);
     for (const f of fields) {
       const [lo, hi] = FX_RANGES[type][f.key];
       assert.equal(f.min, lo, `${type}.${f.key} min`);

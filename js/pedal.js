@@ -26,11 +26,25 @@ export function createPedal({ fx, setParam, onToggle }) {
     });
     return knob;
   });
+  // The delay can follow the global BPM (an eighth note); its time knob is then dimmed.
+  let syncSwitch = null;
+  if (fx.type === 'delay') {
+    const timeKnob = knobs[FX_FIELDS.delay.findIndex((f) => f.key === 'time')];
+    const showSync = () => {
+      const on = fx.params.sync >= 0.5;
+      syncSwitch.set(on);
+      timeKnob.node.style.opacity = on ? '0.4' : '';
+    };
+    syncSwitch = createSwitch({ label: 'sync with global bpm', onToggle: () => { setParam('sync', fx.params.sync >= 0.5 ? 0 : 1); showSync(); } });
+    syncSwitch.node.title = 'sync with global BPM (1/8 note)';
+    showSync();
+  }
   const led = el('span', { className: 'pedal-led' });
   const foot = createSwitch({ label: 'effect on', large: true, onToggle: () => onToggle() });
   const node = el('div', { className: `fx-controls pedal pedal-${fx.type}` },
     el('div', { className: 'knobs' }, ...knobs.map((k) => k.node)),
-    el('div', { className: 'pedal-plate' }, el('span', { className: 'pedal-name', textContent: look.title })),
+    el('div', { className: 'pedal-plate' }, el('span', { className: 'pedal-name', textContent: look.title }),
+      ...(syncSwitch ? [el('span', { className: 'pedal-sync' }, syncSwitch.node, el('span', { className: 'muted', textContent: 'sync' }))] : [])),
     el('div', { className: 'pedal-foot' }, led, foot.node));
 
   const setEnabled = (on) => {
