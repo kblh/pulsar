@@ -18,6 +18,11 @@ export const SCALES = {
   batiMinor: [0, 3, 5, 7, 10],
   ambassel: [0, 1, 5, 7, 8],
   anchihoye: [0, 1, 5, 6, 10],
+  // Arabic maqamat (12-TET approximations: the quarter tones of rast, bayati and sikah are left out)
+  hijaz: [0, 1, 4, 5, 7, 8, 10],
+  hijazKar: [0, 1, 4, 5, 7, 8, 11],
+  nikriz: [0, 2, 3, 6, 7, 9, 10],
+  saba: [0, 1, 3, 4, 7, 8, 10],
   chromatic: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
 };
 

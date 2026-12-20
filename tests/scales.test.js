@@ -106,3 +106,8 @@ test('the Ethiopian scales are available and tezeta is C D E G A', () => {
   for (const k of ['tezeta', 'tezetaMinor', 'bati', 'batiMinor', 'ambassel', 'anchihoye']) assert.ok(SCALES[k], k);
   assert.deepEqual(buildPitchPool({ mode: 'scale', root: 'C', scale: 'tezeta', octaves: 1, baseOctave: 4 }), [60, 62, 64, 67, 69]);
 });
+
+test('the Arabic maqamat are available and hijaz is C Db E F G Ab Bb', () => {
+  for (const k of ['hijaz', 'hijazKar', 'nikriz', 'saba']) assert.ok(SCALES[k], k);
+  assert.deepEqual(buildPitchPool({ mode: 'scale', root: 'C', scale: 'hijaz', octaves: 1, baseOctave: 4 }), [60, 61, 64, 65, 67, 68, 70]);
+});
