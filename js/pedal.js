@@ -26,17 +26,20 @@ export function createPedal({ fx, setParam, onToggle }) {
     });
     return knob;
   });
-  // The delay can follow the global BPM (an eighth note); its time knob is then dimmed.
+  // The delay can follow the global BPM in a chosen note division; the time knob is then dimmed, otherwise the division knob.
   let syncSwitch = null;
   if (fx.type === 'delay') {
-    const timeKnob = knobs[FX_FIELDS.delay.findIndex((f) => f.key === 'time')];
+    const knobOf = (key) => knobs[FX_FIELDS.delay.findIndex((f) => f.key === key)];
+    const timeKnob = knobOf('time');
+    const divKnob = knobOf('division');
     const showSync = () => {
       const on = fx.params.sync >= 0.5;
       syncSwitch.set(on);
       timeKnob.node.style.opacity = on ? '0.4' : '';
+      divKnob.node.style.opacity = on ? '' : '0.4';
     };
     syncSwitch = createSwitch({ label: 'sync with global bpm', onToggle: () => { setParam('sync', fx.params.sync >= 0.5 ? 0 : 1); showSync(); } });
-    syncSwitch.node.title = 'sync with global BPM (1/8 note)';
+    syncSwitch.node.title = 'sync with global BPM (pick the note with the division knob)';
     showSync();
   }
   const led = el('span', { className: 'pedal-led' });

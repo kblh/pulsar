@@ -1,4 +1,5 @@
 // How each effect's parameters are shown: one slider per field. Pure data, no DOM.
+import { DELAY_DIVISIONS } from './fx.js';
 const pct = (v) => `${Math.round(v * 100)}%`;
 /** A speed in Hz; below 1 Hz the length of one cycle follows, which is how a slow wobble is felt. */
 export const speedHz = (v) => (v < 1 ? `${v.toFixed(1)} Hz \u00b7 ${(1 / v).toFixed(1)} s` : `${v.toFixed(1)} Hz`);
@@ -11,6 +12,7 @@ export const FX_FIELDS = {
     { key: 'tone', min: 200, max: 12000, step: 100, scale: 'log', format: (v) => `${v} Hz` },
     { key: 'return', min: 0, max: 1, step: 0.05, format: pct },
     { key: 'pingpong', min: 0, max: 1, step: 0.05, format: pct },
+    { key: 'division', min: 0, max: 7, step: 1, format: (v) => DELAY_DIVISIONS[Math.round(v)]?.name ?? '1/8' },
   ],
   reverb: [
     { key: 'decay', min: 0.3, max: 10, step: 0.1, scale: 'log', format: (v) => `${v.toFixed(1)} s` },

@@ -641,6 +641,9 @@ test('a delay with sync follows the global tempo as an eighth note', async () =>
   assert.equal(syncedDelayMs(120), 250);
   assert.equal(syncedDelayMs(20), 1500);
   assert.equal(syncedDelayMs(1000), 30); // never below the delay's range
+  assert.equal(syncedDelayMs(120, 5), 500); // 1/4
+  assert.equal(syncedDelayMs(120, 6), 750); // dotted 1/4
+  assert.equal(syncedDelayMs(120, 0), 125); // 1/16
   const ctx = stubCtx();
   const d = createDelay(ctx, { time: 700, sync: 1 });
   setFxTempo(100);

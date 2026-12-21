@@ -5,7 +5,7 @@ const RAMP = 0.02; // seconds; parameter changes never jump
 const MAX_TAIL_MS = 20000;
 
 export const FX_DEFAULTS = {
-  delay: { time: 350, feedback: 0.4, tone: 4000, return: 0.5, pingpong: 0, sync: 0 },
+  delay: { time: 350, feedback: 0.4, tone: 4000, return: 0.5, pingpong: 0, sync: 0, division: 2 },
   reverb: { decay: 2.5, damping: 0.5, return: 0.5, width: 1 },
   eq: { low: 0, mid: 0, high: 0, midFreq: 1000, return: 0.5 },
   distortion: { drive: 0.4, shape: 0.3, tone: 5000, return: 0.5 },
@@ -16,7 +16,7 @@ export const FX_DEFAULTS = {
 };
 
 export const FX_RANGES = {
-  delay: { time: [10, 2000], feedback: [0, 0.9], tone: [200, 12000], return: [0, 1], pingpong: [0, 1], sync: [0, 1] },
+  delay: { time: [10, 2000], feedback: [0, 0.9], tone: [200, 12000], return: [0, 1], pingpong: [0, 1], sync: [0, 1], division: [0, 7] },
   reverb: { decay: [0.3, 10], damping: [0, 1], return: [0, 1], width: [0, 1] },
   eq: { low: [-12, 12], mid: [-12, 12], high: [-12, 12], midFreq: [200, 5000], return: [0, 1] },
   distortion: { drive: [0, 1], shape: [0, 1], tone: [500, 12000], return: [0, 1] },
@@ -55,11 +55,19 @@ export function delayLoopGain({ feedback, pingpong }) {
   return fb * (1 - pp + pp);
 }
 
-// Delays that follow the global tempo: while `sync` is on their time is an eighth note at the global BPM.
+// Delays that follow the global tempo: while `sync` is on their time is an note division (default an eighth) at the global BPM.
 const syncedDelays = new Set();
 let fxBpm = 120;
-/** The delay time (ms) of an eighth note at `bpm`, kept inside the delay's range. */
-export const syncedDelayMs = (bpm) => Math.min(2000, Math.max(10, 30000 / bpm));
+/** The note divisions a synced delay can take, shortest first: name and length in beats. */
+export const DELAY_DIVISIONS = [
+  { name: '1/16', beats: 0.25 }, { name: '1/8T', beats: 1 / 3 }, { name: '1/8', beats: 0.5 }, { name: '1/4T', beats: 2 / 3 },
+  { name: '1/8.', beats: 0.75 }, { name: '1/4', beats: 1 }, { name: '1/4.', beats: 1.5 }, { name: '1/2', beats: 2 },
+];
+/** The delay time (ms) of a note division (an index into DELAY_DIVISIONS, default 1/8) at `bpm`, kept inside the delay's range. */
+export const syncedDelayMs = (bpm, division = 2) => {
+  const d = DELAY_DIVISIONS[Math.round(division)] ?? DELAY_DIVISIONS[2];
+  return Math.min(2000, Math.max(10, (60000 / bpm) * d.beats));
+};
 /** Tells the effects the global tempo; delays with `sync` on retime themselves. */
 export function setFxTempo(bpm) {
   if (!Number.isFinite(bpm) || bpm <= 0) return;
@@ -72,7 +80,7 @@ export function createDelay(ctx, params) {
   const input = ctx.createGain();
   input.gain.value = 1;
   const delay = ctx.createDelay(2);
-  const timeMs = () => (p.sync >= 0.5 ? syncedDelayMs(fxBpm) : p.time);
+  const timeMs = () => (p.sync >= 0.5 ? syncedDelayMs(fxBpm, p.division) : p.time);
   delay.delayTime.value = timeMs() / 1000;
   const tone = ctx.createBiquadFilter();
   tone.type = 'lowpass';
@@ -138,7 +146,7 @@ export function createDelay(ctx, params) {
       const v = clampFxParam('delay', key, value);
       if (v === null) return;
       p[key] = v;
-      if (key === 'time' || key === 'sync') {
+      if (key === 'time' || key === 'sync' || key === 'division') {
         if (p.sync >= 0.5) syncedDelays.add(self); else syncedDelays.delete(self);
         self.retime();
       }
