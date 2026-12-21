@@ -9,7 +9,7 @@ export const FX_DEFAULTS = {
   reverb: { decay: 2.5, damping: 0.5, return: 0.5, width: 1 },
   eq: { low: 0, mid: 0, high: 0, midFreq: 1000, return: 0.5 },
   distortion: { drive: 0.4, shape: 0.3, tone: 5000, return: 0.5 },
-  chorus: { rate: 0.8, depth: 0.4, width: 1, return: 0.5 },
+  chorus: { rate: 0.8, depth: 0.4, width: 1, return: 0.5, sync: 0, division: 7 },
   vibrato: { speed: 5, peek: 0, depth: 0.5, return: 0.5 },
   tremolo: { speed: 4, peek: 0, depth: 0.6, return: 0.5, pan: 0, sync: 0, division: 2 },
   bitcrusher: { bits: 8, rate: 4, return: 0.5 },
@@ -20,7 +20,7 @@ export const FX_RANGES = {
   reverb: { decay: [0.3, 10], damping: [0, 1], return: [0, 1], width: [0, 1] },
   eq: { low: [-12, 12], mid: [-12, 12], high: [-12, 12], midFreq: [200, 5000], return: [0, 1] },
   distortion: { drive: [0, 1], shape: [0, 1], tone: [500, 12000], return: [0, 1] },
-  chorus: { rate: [0.05, 5], depth: [0, 1], width: [0, 1], return: [0, 1] },
+  chorus: { rate: [0.05, 5], depth: [0, 1], width: [0, 1], return: [0, 1], sync: [0, 1], division: [0, 7] },
   vibrato: { speed: [0.5, 12], peek: [0, 1], depth: [0, 1], return: [0, 1] },
   tremolo: { speed: [0.5, 20], peek: [0, 1], depth: [0, 1], return: [0, 1], pan: [0, 1], sync: [0, 1], division: [0, 7] },
   bitcrusher: { bits: [1, 16], rate: [1, 32], return: [0, 1] },
@@ -372,7 +372,10 @@ export function createChorus(ctx, params) {
   send.channelCountMode = 'explicit'; // both delays take the sum of the channels
   const lfo = ctx.createOscillator();
   lfo.type = 'sine';
-  lfo.frequency.value = p.rate;
+  const rateOf = () => (p.sync >= 0.5 ? syncedSpeedHz(fxBpm, p.division, FX_RANGES.chorus.rate) : p.rate);
+  lfo.frequency.value = rateOf();
+  const self = { retime: () => lfo.frequency.setTargetAtTime(rateOf(), ctx.currentTime, RAMP) };
+  if (p.sync >= 0.5) syncedFx.add(self);
   const swingL = ctx.createGain();
   swingL.gain.value = p.depth * CHORUS_SWING;
   const swingR = ctx.createGain();
@@ -413,7 +416,10 @@ export function createChorus(ctx, params) {
       const v = clampFxParam('chorus', key, value);
       if (v === null) return;
       p[key] = v;
-      if (key === 'rate') ramp(lfo.frequency, v);
+      if (key === 'rate' || key === 'sync' || key === 'division') {
+        if (key === 'sync') { if (p.sync >= 0.5) syncedFx.add(self); else syncedFx.delete(self); }
+        self.retime();
+      }
       else if (key === 'depth' || key === 'width') applySwing();
       else if (key === 'return' && enabled) ramp(ret.gain, v);
     },
@@ -421,6 +427,7 @@ export function createChorus(ctx, params) {
     dispose: () => ret.gain.setTargetAtTime(0, ctx.currentTime, CHORUS_TAIL_MS / 4000),
     disconnect() {
       lfo.stop();
+      syncedFx.delete(self);
       for (const n of [input, send, lfo, swingL, swingR, ...lines, merger, ret]) n.disconnect();
     },
   };

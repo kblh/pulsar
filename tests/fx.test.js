@@ -668,3 +668,14 @@ test('tremolo: auto-pan swings a stereo panner by `pan`, and sync takes the spee
   assert.equal(fx.params.pan, 1);
   assert.doesNotThrow(() => fx.disconnect());
 });
+
+test('chorus: sync takes the LFO rate from the global tempo', async () => {
+  const { setFxTempo } = await import('../js/fx.js');
+  assert.equal(FX_DEFAULTS.chorus.sync, 0);
+  const fx = createChorus(stubCtx(), { sync: 1, division: 7 });
+  setFxTempo(96);
+  fx.setParam('division', 5);
+  fx.setParam('sync', 0);
+  assert.equal(fx.params.sync, 0);
+  assert.doesNotThrow(() => fx.disconnect());
+});
