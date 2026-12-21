@@ -652,3 +652,19 @@ test('a delay with sync follows the global tempo as an eighth note', async () =>
   assert.equal(d.tailMs(), 700 * Math.log(0.001) / Math.log(0.4));
   d.disconnect();
 });
+
+test('tremolo: auto-pan swings a stereo panner by `pan`, and sync takes the speed from the global tempo', async () => {
+  const { setFxTempo, syncedSpeedHz } = await import('../js/fx.js');
+  assert.equal(syncedSpeedHz(120, 2, [0.5, 20]), 4); // 1/8 at 120 BPM
+  assert.equal(syncedSpeedHz(120, 5, [0.5, 20]), 2); // 1/4
+  assert.equal(syncedSpeedHz(300, 0, [0.5, 20]), 20); // 1/16 at 300 BPM is 20 Hz, the top of the range
+  assert.equal(syncedSpeedHz(20, 7, [0.5, 20]), 0.5); // clamped
+  assert.equal(FX_DEFAULTS.tremolo.pan, 0);
+  const fx = createTremolo(stubCtx(), { pan: 0.5, sync: 1, division: 5 });
+  setFxTempo(90);
+  fx.setParam('pan', 1);
+  fx.setParam('sync', 0);
+  fx.setParam('division', 3);
+  assert.equal(fx.params.pan, 1);
+  assert.doesNotThrow(() => fx.disconnect());
+});

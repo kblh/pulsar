@@ -11,7 +11,7 @@ export const FX_DEFAULTS = {
   distortion: { drive: 0.4, shape: 0.3, tone: 5000, return: 0.5 },
   chorus: { rate: 0.8, depth: 0.4, width: 1, return: 0.5 },
   vibrato: { speed: 5, peek: 0, depth: 0.5, return: 0.5 },
-  tremolo: { speed: 4, peek: 0, depth: 0.6, return: 0.5 },
+  tremolo: { speed: 4, peek: 0, depth: 0.6, return: 0.5, pan: 0, sync: 0, division: 2 },
   bitcrusher: { bits: 8, rate: 4, return: 0.5 },
 };
 
@@ -22,7 +22,7 @@ export const FX_RANGES = {
   distortion: { drive: [0, 1], shape: [0, 1], tone: [500, 12000], return: [0, 1] },
   chorus: { rate: [0.05, 5], depth: [0, 1], width: [0, 1], return: [0, 1] },
   vibrato: { speed: [0.5, 12], peek: [0, 1], depth: [0, 1], return: [0, 1] },
-  tremolo: { speed: [0.5, 20], peek: [0, 1], depth: [0, 1], return: [0, 1] },
+  tremolo: { speed: [0.5, 20], peek: [0, 1], depth: [0, 1], return: [0, 1], pan: [0, 1], sync: [0, 1], division: [0, 7] },
   bitcrusher: { bits: [1, 16], rate: [1, 32], return: [0, 1] },
 };
 
@@ -56,7 +56,7 @@ export function delayLoopGain({ feedback, pingpong }) {
 }
 
 // Delays that follow the global tempo: while `sync` is on their time is an note division (default an eighth) at the global BPM.
-const syncedDelays = new Set();
+const syncedFx = new Set();
 let fxBpm = 120;
 /** The note divisions a synced delay can take, shortest first: name and length in beats. */
 export const DELAY_DIVISIONS = [
@@ -68,11 +68,16 @@ export const syncedDelayMs = (bpm, division = 2) => {
   const d = DELAY_DIVISIONS[Math.round(division)] ?? DELAY_DIVISIONS[2];
   return Math.min(2000, Math.max(10, (60000 / bpm) * d.beats));
 };
+/** The speed (Hz) of an LFO that runs one cycle per note division at `bpm`, kept inside `range`. */
+export const syncedSpeedHz = (bpm, division, [lo, hi]) => {
+  const d = DELAY_DIVISIONS[Math.round(division)] ?? DELAY_DIVISIONS[2];
+  return Math.min(hi, Math.max(lo, bpm / 60 / d.beats));
+};
 /** Tells the effects the global tempo; delays with `sync` on retime themselves. */
 export function setFxTempo(bpm) {
   if (!Number.isFinite(bpm) || bpm <= 0) return;
   fxBpm = bpm;
-  for (const d of syncedDelays) d.retime();
+  for (const f of syncedFx) f.retime();
 }
 
 export function createDelay(ctx, params) {
@@ -129,7 +134,7 @@ export function createDelay(ctx, params) {
   const self = {
     retime: () => ramp(delay.delayTime, timeMs() / 1000),
   };
-  if (p.sync >= 0.5) syncedDelays.add(self);
+  if (p.sync >= 0.5) syncedFx.add(self);
 
   return {
     type: 'delay',
@@ -147,7 +152,7 @@ export function createDelay(ctx, params) {
       if (v === null) return;
       p[key] = v;
       if (key === 'time' || key === 'sync' || key === 'division') {
-        if (p.sync >= 0.5) syncedDelays.add(self); else syncedDelays.delete(self);
+        if (p.sync >= 0.5) syncedFx.add(self); else syncedFx.delete(self);
         self.retime();
       }
       else if (key === 'feedback' || key === 'pingpong') applyMix();
@@ -157,7 +162,7 @@ export function createDelay(ctx, params) {
     tailMs,
     dispose: () => ret.gain.setTargetAtTime(0, ctx.currentTime, tailMs() / 4000),
     disconnect() {
-      syncedDelays.delete(self);
+      syncedFx.delete(self);
       for (const n of [input, straightIn, ppIn, toLeft, delay, tone, feedback, swapIn, swapOut, cross, ret]) n.disconnect();
     },
   };
@@ -428,10 +433,10 @@ export { peekSeconds };
  * note (see slide.js). It needs the worklet; without it the speed simply holds. The worklet's output is the LFO's
  * frequency, so the LFO's own value is 0. Returns the `speed`/`peek` applier and the nodes to disconnect.
  */
-function createSpeedSlide(ctx, input, lfo, p) {
+function createSpeedSlide(ctx, input, lfo, p, speedOf = () => p.speed) {
   const hold = () => {
-    lfo.frequency.value = p.speed;
-    return { apply: () => lfo.frequency.setTargetAtTime(p.speed, ctx.currentTime, RAMP), stop() {}, nodes: [] };
+    lfo.frequency.value = speedOf();
+    return { apply: () => lfo.frequency.setTargetAtTime(speedOf(), ctx.currentTime, RAMP), stop() {}, nodes: [] };
   };
   if (!hasWorklet(ctx)) return hold();
   let node;
@@ -443,7 +448,7 @@ function createSpeedSlide(ctx, input, lfo, p) {
       channelCount: 1,
       channelCountMode: 'explicit',
       channelInterpretation: 'speakers', // a stereo input is mixed down
-      parameterData: { speed: p.speed, peek: p.peek },
+      parameterData: { speed: speedOf(), peek: p.peek },
     });
   } catch {
     return hold(); // an older cached worklet module without this processor: the effect still works, only `peek` does not
@@ -453,7 +458,8 @@ function createSpeedSlide(ctx, input, lfo, p) {
   node.connect(lfo.frequency);
   return {
     apply() {
-      for (const k of ['speed', 'peek']) node.parameters.get(k).setTargetAtTime(p[k], ctx.currentTime, RAMP);
+      node.parameters.get('speed').setTargetAtTime(speedOf(), ctx.currentTime, RAMP);
+      node.parameters.get('peek').setTargetAtTime(p.peek, ctx.currentTime, RAMP);
     },
     stop: () => node.port.postMessage('stop'),
     nodes: [node],
@@ -552,11 +558,21 @@ export function createTremolo(ctx, params) {
   swing.gain.value = tremoloSwing(p.depth);
   const ret = ctx.createGain();
   ret.gain.value = p.return;
+  // Auto-pan: the same LFO also swings a stereo panner; `pan` is how far (0 = centred, a plain tremolo).
+  const panner = ctx.createStereoPanner();
+  const panSwing = ctx.createGain();
+  panSwing.gain.value = p.pan;
   input.connect(amp);
   lfo.connect(swing);
   swing.connect(amp.gain);
-  amp.connect(ret);
-  const slide = createSpeedSlide(ctx, input, lfo, p);
+  lfo.connect(panSwing);
+  panSwing.connect(panner.pan);
+  amp.connect(panner);
+  panner.connect(ret);
+  const speedOf = () => (p.sync >= 0.5 ? syncedSpeedHz(fxBpm, p.division, FX_RANGES.tremolo.speed) : p.speed);
+  const slide = createSpeedSlide(ctx, input, lfo, p, speedOf);
+  const self = { retime: () => slide.apply() };
+  if (p.sync >= 0.5) syncedFx.add(self);
   lfo.start();
 
   const ramp = (param, v) => param.setTargetAtTime(v, ctx.currentTime, RAMP);
@@ -575,7 +591,10 @@ export function createTremolo(ctx, params) {
       const v = clampFxParam('tremolo', key, value);
       if (v === null) return;
       p[key] = v;
-      if (key === 'speed' || key === 'peek') slide.apply();
+      if (key === 'speed' || key === 'peek' || key === 'sync' || key === 'division') {
+        if (key === 'sync') { if (p.sync >= 0.5) syncedFx.add(self); else syncedFx.delete(self); }
+        slide.apply();
+      } else if (key === 'pan') ramp(panSwing.gain, v);
       else if (key === 'depth') {
         ramp(amp.gain, tremoloCentre(v));
         ramp(swing.gain, tremoloSwing(v));
@@ -586,7 +605,8 @@ export function createTremolo(ctx, params) {
     disconnect() {
       lfo.stop();
       slide.stop();
-      for (const n of [input, amp, lfo, swing, ret, ...slide.nodes]) n.disconnect();
+      syncedFx.delete(self);
+      for (const n of [input, amp, lfo, swing, panner, panSwing, ret, ...slide.nodes]) n.disconnect();
     },
   };
 }

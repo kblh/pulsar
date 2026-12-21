@@ -44,6 +44,8 @@ export const FX_FIELDS = {
     { key: 'peek', min: 0, max: 1, step: 0.05, format: pct },
     { key: 'depth', min: 0, max: 1, step: 0.05, format: pct },
     { key: 'return', min: 0, max: 1, step: 0.05, format: pct },
+    { key: 'pan', min: 0, max: 1, step: 0.05, format: pct },
+    { key: 'division', min: 0, max: 7, step: 1, format: (v) => DELAY_DIVISIONS[Math.round(v)]?.name ?? '1/8' },
   ],
   distortion: [
     { key: 'drive', min: 0, max: 1, step: 0.05, format: pct },
@@ -59,7 +61,7 @@ export const FX_FIELDS = {
 };
 
 /** Parameters shown as an on/off switch on the pedal instead of a knob. */
-export const FX_SWITCHES = { delay: ['sync'] };
+export const FX_SWITCHES = { delay: ['sync'], tremolo: ['sync'] };
 
 /** The text of the add-menu button. */
 export const FX_LABELS = { delay: 'delay', reverb: 'reverb', eq: 'eq', chorus: 'chorus', vibrato: 'vibrato', tremolo: 'tremolo', distortion: 'drive', bitcrusher: 'crusher' };

@@ -9,6 +9,9 @@ function el(tag, props = {}, ...children) {
   return e;
 }
 
+/** The knob a sync switch replaces (the delay's time, the tremolo's speed). */
+const SYNC_KNOB = { delay: 'time', tremolo: 'speed' };
+
 /**
  * An effect as a guitar pedal: an enclosure in the theme's colours, a knob for every parameter, the silkscreen name,
  * an LED and a footswitch that bypasses the effect. `onToggle()` is called when the footswitch is pressed; the caller
@@ -26,11 +29,11 @@ export function createPedal({ fx, setParam, onToggle }) {
     });
     return knob;
   });
-  // The delay can follow the global BPM in a chosen note division; the time knob is then dimmed, otherwise the division knob.
+  // The delay and the tremolo can follow the global BPM in a chosen note division; its time / speed knob is then dimmed, otherwise the division knob.
   let syncSwitch = null;
-  if (fx.type === 'delay') {
-    const knobOf = (key) => knobs[FX_FIELDS.delay.findIndex((f) => f.key === key)];
-    const timeKnob = knobOf('time');
+  if (SYNC_KNOB[fx.type]) {
+    const knobOf = (key) => knobs[FX_FIELDS[fx.type].findIndex((f) => f.key === key)];
+    const timeKnob = knobOf(SYNC_KNOB[fx.type]);
     const divKnob = knobOf('division');
     const showSync = () => {
       const on = fx.params.sync >= 0.5;
