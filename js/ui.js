@@ -667,7 +667,7 @@ function rhythmicControls(m, live) {
   ];
 }
 
-export function mountUi({ engine, effectsEl, mixerEl = null, modulesEl, synthsEl, sequenceEl, addBtn, addMenuEl, menuBtn, mainMenuEl, statusEl, transportEl, scenePanelEl, store, draft = null, accent }) {
+export function mountUi({ engine, effectsEl, mixerEl = null, modulesEl, synthsEl, sequenceEl, addBtn, addMenuEl, menuBtn, mainMenuEl, statusEl, transportEl, scenePanelEl, store, draft = null, accent, updates = null }) {
   const panels = new Map(); // module id -> { card, rows, module, toggle }
   const fxCards = new Map(); // effect id -> { card, fx, bypass, pedal }
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -1028,8 +1028,21 @@ export function mountUi({ engine, effectsEl, mixerEl = null, modulesEl, synthsEl
         });
         panel.append(sep(), themeItem);
       }
+      if (updates?.pending) {
+        panel.append(sep(), menuItem({ icon: 'use', label: `update to ${updates.pending}`, onSelect: () => { say('updating...'); updates.apply(); } }));
+      }
+      if (updates?.version) panel.append(el('div', { className: 'menu-version muted', textContent: `pulsar ${updates.version}` }));
     },
   });
+
+  if (updates) {
+    updates.onChange(() => {
+      const has = !!updates.pending;
+      const was = menuBtn.classList.contains('has-update');
+      menuBtn.classList.toggle('has-update', has);
+      if (has && !was) say(`new version ${updates.pending} - menu > update`);
+    });
+  }
 
   // Importing module files: each file becomes a new module (its sends stay empty, effects are not part of a module file).
   const moduleInput = el('input', { type: 'file', accept: '.json,application/json', multiple: true, hidden: true });

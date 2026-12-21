@@ -539,3 +539,6 @@ span.strip-name { color: var(--fg); }
 .insert-add-row { display: flex; justify-content: center; margin: 12px 0; }
 .limiter-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 8px 0; }
 .insert-add { text-align: center; text-align-last: center; }
+.menu-version { grid-column: span 6; padding: 6px 12px 2px; font-size: 0.75em; text-align: right; }
+.icon-btn.has-update { position: relative; }
+.icon-btn.has-update::after { content: ''; position: absolute; top: 6px; right: 6px; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }

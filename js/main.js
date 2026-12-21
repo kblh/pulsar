@@ -5,8 +5,10 @@ import { createDraftStore } from './draft-store.js';
 import { setupBackgroundAudio } from './background.js';
 import { loadAccent, saveAccent, applyTheme } from './theme.js';
 import { updateAppIcon } from './app-icon.js';
+import { createUpdates } from './updates.js';
 
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+const updates = createUpdates();
+updates.start();
 
 let storage = null;
 try {
@@ -22,6 +24,7 @@ const engine = createEngine();
 setupBackgroundAudio(engine);
 
 mountUi({
+  updates,
   accent: {
     get: () => accent,
     set(id) {
