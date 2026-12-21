@@ -1,4 +1,4 @@
-const CACHE = 'pulsar-v136';
+const CACHE = 'pulsar-v137';
 const FILES = [
   './', 'index.html', 'css/style.css', 'manifest.webmanifest',
   'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png',
@@ -13,7 +13,7 @@ const FILES = [
 ];
 
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES))); // a new version waits until the page asks for it (SKIP_WAITING), so music is never cut off
+  e.waitUntil(caches.open(CACHE).then((c) => Promise.all(FILES.map((f) => c.add(new Request(f, { cache: 'reload' })))))); // a new version waits until the page asks for it (SKIP_WAITING), so music is never cut off
 });
 self.addEventListener('activate', (e) => {
   e.waitUntil(
