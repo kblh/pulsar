@@ -34,9 +34,10 @@ export function mountScenes({ engine, store, sceneUi, panelEl, say, titleEl = nu
   let currentId = null; // the saved scene shown in the header
   try { currentId = localStorage.getItem(TITLE_KEY); } catch { /* no storage */ }
   const showTitle = () => {
-    if (!titleEl) return;
     const entry = currentId === null ? null : store.list().find((e) => e.id === currentId);
     if (!entry) currentId = null;
+    else lastName = entry.name; // after a reload the save dialog still proposes the name
+    if (!titleEl) return;
     keep(currentId);
     titleEl.textContent = entry ? entry.name : '';
     titleEl.hidden = !entry;
