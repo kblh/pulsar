@@ -60,6 +60,8 @@ header.bar button { min-height: 44px; min-width: 44px; color: var(--accent); }
   font-size: 12px; font-weight: normal; color: var(--dim); text-transform: uppercase; letter-spacing: 0.18em;
 }
 .section-title::after { content: ''; flex: 1; border-top: 1px dashed var(--line); }
+.section-title > .section-add, .section-title > .card-menu-wrap { order: 1; color: var(--accent); margin: -8px 0; }
+.section-title .menu { text-transform: none; letter-spacing: normal; }
 .cards { display: grid; gap: 12px; align-items: start; /* at most 3 columns, each at least 300px, else fewer */
   grid-template-columns: repeat(auto-fill, minmax(max(min(100%, 300px), calc((100% - 24px) / 3)), 1fr)); }
 /* synths: a landscape tile (half the width on a phone); effects: a portrait tile like a guitar pedal (a third of the width on a phone) */

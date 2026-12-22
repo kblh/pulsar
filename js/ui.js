@@ -944,6 +944,32 @@ export function mountUi({ engine, effectsEl, mixerEl = null, modulesEl, synthsEl
     },
   });
 
+  // a plus in the title of the synth, modules and effects sections adds one of that kind right there
+  const sectionAdd = (listEl, label, groups) => {
+    const title = listEl?.parentElement?.querySelector('.section-title');
+    if (!title) return;
+    const button = iconButton('plus', { label, className: 'section-add' });
+    const items = () => addMenuItems({ hasWorklet: engine.hasWorklet(), hasSequence: !!engine.sequence }).filter((i) => groups.includes(i.group));
+    const run = (item) => (item.id.startsWith('fx:') ? addEffect(item.id.slice(3)) : addActions[item.id]());
+    if (groups.includes('synth')) {
+      button.onclick = () => run(items()[0]);
+      title.append(button);
+      return;
+    }
+    const panel = el('div', { className: 'menu menu-grid', role: 'menu', hidden: true });
+    title.append(el('span', { className: 'card-menu-wrap' }, button, panel));
+    createMenu({
+      button,
+      panel,
+      render(p) {
+        for (const item of items()) p.append(menuItem({ icon: item.icon, label: item.label, tile: item.tile, onSelect: () => run(item) }));
+      },
+    });
+  };
+  sectionAdd(synthsEl, 'add synth', ['synth']);
+  sectionAdd(modulesEl, 'add module', ['modules']);
+  sectionAdd(effectsEl, 'add effect', ['fx']);
+
   const confirmTimers = new Set();
   const randomScene = async () => {
     await engine.resume();
