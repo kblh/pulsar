@@ -25,16 +25,13 @@ export function createKey(initial) {
   };
 }
 
-/**
- * Moves a melodic, synth or drone module into the key: a module in scale mode takes the root and the scale, one in notes mode
- * keeps its notes; a drone's base tone follows the root in its own octave. Anything else is left alone.
- */
-export function applyKey(m, key) {
-  const pc = m.params?.pitchConfig;
-  if (!key?.on || !pc || !['melodic', 'synth', 'drone'].includes(m.type)) return;
-  if (pc.mode === 'scale' && (pc.root !== key.root || pc.scale !== key.scale)) m.setParam('pitchConfig', { ...pc, root: key.root, scale: key.scale });
-  if (m.type === 'drone') {
-    const cur = splitRoot(m.params.rootNote);
-    if (cur && cur.root !== key.root) m.setParam('rootNote', joinRoot(key.root, cur.octave));
-  }
+/** The pitch config a module plays with: while the key is on, a scale-mode config takes the key's root and scale (the module's own values stay as they were). */
+export function effectiveConfig(pc, key) {
+  return key?.on === true && pc?.mode === 'scale' ? { ...pc, root: key.root, scale: key.scale } : pc;
+}
+
+/** The drone's base tone while the key is on: the key's root in the tone's own octave. */
+export function effectiveRootNote(rootNote, key) {
+  const cur = splitRoot(rootNote);
+  return key?.on === true && cur ? joinRoot(key.root, cur.octave) : rootNote;
 }

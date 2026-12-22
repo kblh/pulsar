@@ -137,9 +137,10 @@ function pitchRows(m, { withNotes, withOctaves = true, melodic = false }) {
   const mode = createSegmented({ options: ['scale', 'notes'], value: c.mode, ariaLabel: 'pitch mode', onChange: setCfg('mode') });
   const scaleSelect = select(Object.keys(SCALES), c.scale ?? 'pentatonicMinor', setCfg('scale'));
   const rootSelect = select(ROOTS, c.root ?? 'C', setCfg('root'));
+  const keyRow = field('root and scale', el('div', { className: 'pair' }, rootSelect, scaleSelect));
   const rows = [
     field(melodic ? 'scale' : 'pitch', mode.node),
-    field(melodic ? 'root and scale' : 'root and scale', el('div', { className: 'pair' }, rootSelect, scaleSelect)),
+    keyRow,
     ...(withOctaves ? [knobs(octaves.node)] : []),
     ...(melodic ? [knobs(octave.node, paramKnob('density', m, 'density', { min: 1, max: 10, step: 1, defaultValue: 4 }))] : []),
     ...(withNotes ? [field('notes', text(c.notes ?? 'C4 E4 G4 A4', setCfg('notes')))] : []),
@@ -151,9 +152,7 @@ function pitchRows(m, { withNotes, withOctaves = true, melodic = false }) {
   rows.syncMode = () => { // the keyboard can switch the mode
     const now = m.params.pitchConfig.mode;
     if (now !== shown) mode.set((shown = now));
-    const pc = m.params.pitchConfig; // the global key can change them
-    if (pc.root && rootSelect.value !== pc.root) rootSelect.value = pc.root;
-    if (pc.scale && scaleSelect.value !== pc.scale) scaleSelect.value = pc.scale;
+    keyRow.classList.toggle('key-overridden', m.key?.on === true && now === 'scale'); // the global key overrides root and scale
     showScale();
   };
   rows.syncMode.octave = () => octave.set(m.params.pitchConfig.octave ?? 0);
@@ -409,7 +408,8 @@ function rootPicker(m) {
     min: 0, max: 6, step: 1, format: String, label: 'octave', ariaLabel: 'octave', value: cur().octave, defaultValue: 2,
     onInput: (o) => apply(tone.value, o),
   });
-  return Object.assign([field('base tone', tone), knobs(octave.node)], { show: () => { if (document.activeElement !== tone) show(); } });
+  const toneRow = field('base tone', tone);
+  return Object.assign([toneRow, knobs(octave.node)], { show: () => toneRow.classList.toggle('key-overridden', m.key?.on === true) });
 }
 
 /** The live synth: pads to play, three oscillators, an envelope and a scale. */
@@ -485,7 +485,7 @@ function synthControls(m, live) {
 function droneControls(m, live) {
   const root = rootPicker(m);
   const pitch = pitchRows(m, { withNotes: true });
-  live.push({ update: () => { root.show(); pitch.syncMode(); } }); // the global key can move them
+  live.push({ update: () => { root.show(); pitch.syncMode(); } });
   return [
     oscGroup(m),
     group('pitch', ...root, ...pitch),

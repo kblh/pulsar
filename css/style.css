@@ -441,7 +441,7 @@ input[type=range] { flex: 1 1 8ch; accent-color: var(--accent); padding: 0; }
 .transport:not(.key-on) .key-box { opacity: 0.55; }
 .transport .icon-btn[aria-pressed=false] { color: var(--dim); }
 .transport .icon-btn[aria-pressed=true] { color: var(--accent); text-shadow: 0 0 8px var(--glow); }
-body.tempo-on .bpm-row { opacity: 0.45; }
+body.tempo-on .bpm-row, .key-overridden { opacity: 0.45; }
 .swatches { display: flex; flex-wrap: wrap; gap: 8px; padding: 4px 12px 8px; }
 .swatch { width: 44px; height: 44px; border-radius: 50%; border: 2px solid var(--line); }
 .swatch[aria-pressed=true] { border-color: var(--fg); box-shadow: 0 0 8px var(--glow); }

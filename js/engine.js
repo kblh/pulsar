@@ -8,7 +8,7 @@ import { loadWorklet, hasWorklet } from './worklet.js';
 import { createSequence } from './sequence.js';
 import { setFxTempo } from './fx.js';
 import { createTempo, STEPS_PER_BAR, stepDuration } from './timing.js';
-import { createKey, applyKey } from './global-key.js';
+import { createKey } from './global-key.js';
 
 const RAMP = 0.02; // seconds, as in mix.js
 
@@ -133,7 +133,7 @@ export function createEngine() {
     key: key.state,
     setKey: (partial) => {
       key.set(partial);
-      for (const m of modules) applyKey(m, key.state);
+      for (const m of modules) m.refreshKey?.(); // the modules keep their own settings; the key only overrides them while on
     },
     setRunning,
     addSequence(data) {
@@ -210,7 +210,8 @@ export function createEngine() {
     },
     resume: () => (ctx.state === 'running' ? Promise.resolve() : ctx.resume()),
     addModule(m) {
-      applyKey(m, key.state);
+      m.key = key.state;
+      m.refreshKey?.();
       if (m.type === 'synth') {
         // Only one synth is active (the one the keyboard plays): a new one waits when another is, and starting one stops the rest.
         if (modules.some((x) => x.type === 'synth' && x.running)) m.stop();

@@ -1,3 +1,4 @@
+import { effectiveConfig, effectiveRootNote } from './global-key.js';
 import { buildPitchPool, melodicPool, midiToFreq, parseNote, OCTAVE_SHIFT_MAX, RAND_OCTAVES_MAX } from './scales.js';
 import { pickChange, nextChangeDelay, clampFade } from './drone.js';
 import { createTrack, advance } from './track.js';
@@ -84,7 +85,8 @@ function cleanMelodicConfig(c) {
 
 /** Rebuilds the pool after the pitch config (or the octaves the notes may climb) changed, and keeps the melody inside it. */
 function refreshPool(m) {
-  m.pool = m.type === 'melodic' ? melodicPool(m.params.pitchConfig, m.params.randOctaves) : buildPitchPool(m.params.pitchConfig);
+  const pc = effectiveConfig(m.params.pitchConfig, m.key);
+  m.pool = m.type === 'melodic' ? melodicPool(pc, m.params.randOctaves) : buildPitchPool(pc);
   if (!m.state.melody) return; // the live synth has no melody to fit
   const max = m.pool.length - 1;
   const fit = (a) => a.map((i) => Math.min(i, max));
@@ -163,6 +165,8 @@ function makeModule(type, params, state, pool, onStep) {
     playhead: -1,
     bars: 0,
     bpm: params.bpm, // the tempo of the latest tick: the global one while it is on, else params.bpm
+    key: null, // the global key (shared state, set by the engine): while it is on it overrides root and scale
+    refreshKey: () => refreshPool(m),
     setParam: (key, value) => applyParam(m, key, value),
     start() {
       m.running = true;
@@ -245,7 +249,7 @@ export function createMelodicModule(overrides = {}) {
         poolSize: m.pool.length,
         amount: Math.ceil(p.randomize * 0.8), // level 10 changes half of the steps in every loop
         active: m.state.rhythm.current,
-        octaveSize: melodicPool(p.pitchConfig, 0).length,
+        octaveSize: melodicPool(effectiveConfig(p.pitchConfig, m.key), 0).length,
         octaves: p.randOctaves,
       }, Math.random);
     }
@@ -334,8 +338,8 @@ export function createSynthModule(overrides = {}) {
   let audio = null;
   m.attach = (ctx, dest) => { audio = { ctx, dest }; };
   m.tick = () => {}; // nothing is scheduled: the player is the clock
-  m.padNote = (pad) => padNote(m.params.pitchConfig, pad, m.params.octave);
-  m.padRole = (pad) => padRole(m.params.pitchConfig, pad);
+  m.padNote = (pad) => padNote(effectiveConfig(m.params.pitchConfig, m.key), pad, m.params.octave);
+  m.padRole = (pad) => padRole(effectiveConfig(m.params.pitchConfig, m.key), pad);
   m.noteOn = (pad) => {
     if (!audio || m.disposed || !m.running || !Number.isInteger(pad) || pad < 0 || pad >= PADS) return;
     voices.get(pad)?.release();
@@ -597,11 +601,23 @@ export function createDroneModule(overrides = {}) {
     } else if (key === 'fade') {
       params.fade = clampFade(Number(value));
     } else if (key === 'rootNote') {
-      const midi = parseNote(String(value).trim());
-      if (!validRoot(midi) || midi === rootMidi) return;
+      const asked = String(value).trim();
+      if (!validRoot(parseNote(asked))) return;
+      params.rootNote = asked;
+      moveRoot();
+    } else if (key === 'pitchConfig') {
+      params.pitchConfig = value;
+      refreshPool();
+    }
+  };
+
+  /** Puts the root voice on the tone that counts now: the module's own, or the global key's root while that is on. */
+  function moveRoot() {
+    const midi = parseNote(effectiveRootNote(params.rootNote, m.key));
+    if (!validRoot(midi) || midi === rootMidi) return;
+    {
       const oldRoot = rootMidi;
       const oldVoice = rootVoice;
-      params.rootNote = String(value).trim();
       rootMidi = midi;
       rootVoice = null;
       const promoted = active.get(midi);
@@ -616,12 +632,15 @@ export function createDroneModule(overrides = {}) {
         // A tone still fading out is not respawned; tick() does it once it has ended.
         if (!rootVoice && env && m.running && !m.disposed && !isReleasing(midi)) rootVoice = spawn(midi, ROOT_PEAK);
       }
-    } else if (key === 'pitchConfig') {
-      params.pitchConfig = value;
-      m.pool = buildPitchPool(value);
-      for (const midi of [...active.keys()]) if (!m.pool.includes(midi)) releaseExtra(midi);
     }
-  };
+  }
+
+  function refreshPool() {
+    m.pool = buildPitchPool(effectiveConfig(params.pitchConfig, m.key));
+    for (const midi of [...active.keys()]) if (!m.pool.includes(midi)) releaseExtra(midi);
+  }
+  m.key = null;
+  m.refreshKey = () => { moveRoot(); refreshPool(); };
 
   return m;
 }
