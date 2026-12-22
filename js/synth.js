@@ -81,8 +81,8 @@ export function playNote(ctx, dest, { freq, time, duration, oscs, env = DEFAULT_
 /** The sounds of each drum; the first of each is the original one, a saved module without a choice keeps it. */
 export const DRUM_SOUNDS = {
   kick: ['classic', 'deep', 'punchy'],
-  snare: ['classic', 'tight', 'rimshot'],
-  hat: ['closed', 'open', 'ride'],
+  snare: ['classic', 'tight', 'rimshot', 'gray'],
+  hat: ['closed', 'open', 'ride', 'click'],
 };
 
 /** Noise through a filter into a decaying gain: the building block of the snares and hats. */
@@ -117,6 +117,35 @@ function toneHit(ctx, dest, time, { type = 'sine', from, to = from, peak, length
   disconnectOnEnd(osc, osc, gain);
 }
 
+/**
+ * A short burst of gray noise: white noise bent by the inverse of the ear's loudness curve (lows and highs up, the
+ * 3-4 kHz dip) so that it sounds even in every band, a dry technical crack.
+ */
+function grayBurst(ctx, dest, time, { peak, length }) {
+  const noise = ctx.createBufferSource();
+  const low = ctx.createBiquadFilter();
+  const dip = ctx.createBiquadFilter();
+  const high = ctx.createBiquadFilter();
+  const gain = ctx.createGain();
+  noise.buffer = noiseBuffer(ctx);
+  low.type = 'lowshelf';
+  low.frequency.value = 200;
+  low.gain.value = 14;
+  dip.type = 'peaking';
+  dip.frequency.value = 3500;
+  dip.Q.value = 0.8;
+  dip.gain.value = -10;
+  high.type = 'highshelf';
+  high.frequency.value = 9000;
+  high.gain.value = 12;
+  gain.gain.setValueAtTime(peak, time);
+  gain.gain.exponentialRampToValueAtTime(0.001, time + length);
+  noise.connect(low).connect(dip).connect(high).connect(gain).connect(dest);
+  noise.start(time);
+  noise.stop(time + length + 0.01);
+  disconnectOnEnd(noise, noise, low, dip, high, gain);
+}
+
 const DRUM_VOICES = {
   kick: [
     (ctx, dest, t) => toneHit(ctx, dest, t, { from: 150, to: 45, peak: 0.9, length: 0.3 }),
@@ -136,6 +165,7 @@ const DRUM_VOICES = {
       toneHit(ctx, dest, t, { type: 'square', from: 420, to: 210, peak: 0.35, length: 0.05 });
       noiseHit(ctx, dest, t, { type: 'highpass', freq: 1800, peak: 0.4, length: 0.08 });
     },
+    (ctx, dest, t) => grayBurst(ctx, dest, t, { peak: 0.6, length: 0.07 }),
   ],
   hat: [
     (ctx, dest, t) => noiseHit(ctx, dest, t, { type: 'highpass', freq: 7000, peak: 0.3, length: 0.05 }),
@@ -143,6 +173,11 @@ const DRUM_VOICES = {
     (ctx, dest, t) => {
       for (const freq of [440, 587, 659, 784, 988]) toneHit(ctx, dest, t, { from: freq, peak: 0.05, length: 0.2 });
       noiseHit(ctx, dest, t, { type: 'highpass', freq: 7000, peak: 0.12, length: 0.2 });
+    },
+    // a click: a few milliseconds of high noise and a tick of a high tone
+    (ctx, dest, t) => {
+      noiseHit(ctx, dest, t, { type: 'highpass', freq: 5000, peak: 0.45, length: 0.012 });
+      toneHit(ctx, dest, t, { type: 'square', from: 3200, to: 1800, peak: 0.08, length: 0.008 });
     },
   ],
 };

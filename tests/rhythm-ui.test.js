@@ -18,8 +18,8 @@ test('the rings go hi-hat, snare, kick from the outside in, step 0 at the top', 
   assert.deepEqual(stepPoint(4, 100), { x: 350, y: 250 });
 });
 
-test('every drum has three sounds and a module keeps a valid choice per drum', () => {
-  for (const d of ['kick', 'snare', 'hat']) assert.equal(DRUM_SOUNDS[d].length, 3);
+test('every drum has its sounds and a module keeps a valid choice per drum', () => {
+  assert.deepEqual(Object.fromEntries(Object.entries(DRUM_SOUNDS).map(([d, l]) => [d, l.length])), { kick: 3, snare: 4, hat: 4 });
   assert.deepEqual(createRhythmicModule().params.sounds, { kick: 0, snare: 0, hat: 0 });
   const m = createRhythmicModule({ sounds: { kick: 2, snare: 9, hat: 'x' } });
   assert.deepEqual(m.params.sounds, { kick: 2, snare: 0, hat: 0 });
