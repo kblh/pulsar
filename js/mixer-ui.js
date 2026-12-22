@@ -330,7 +330,7 @@ export function mountMixer({ engine, container, detail, say, nameEditor, moduleC
     if (engine.buses.some((b) => b.id === id)) engine.removeBus(id);
   }
 
-  const addBusBtn = iconButton('plus', { label: 'add bus', className: 'mixer-add' });
+  const addBusBtn = iconButton('plus', { label: 'add bus', className: 'section-add' });
   addBusBtn.onclick = async () => {
     if (engine.buses.length >= MAX_BUSES) return void say(`at most ${MAX_BUSES} buses`);
     try {
@@ -341,6 +341,8 @@ export function mountMixer({ engine, container, detail, say, nameEditor, moduleC
     if (engine.buses.length >= MAX_BUSES) return void say(`at most ${MAX_BUSES} buses`);
     try { addBusPanel(engine.addBus()); } catch { say('could not add the bus'); }
   };
+
+  container.parentElement?.querySelector('.section-title')?.append(addBusBtn); // the plus sits in the section title like the others
 
   function rebuild() {
     const anyBus = engine.buses.length > 0;
@@ -382,8 +384,7 @@ export function mountMixer({ engine, container, detail, say, nameEditor, moduleC
       ...(engine.modules.length ? [sep()] : []),
       ...stripList.slice(engine.modules.length, -1).map((s) => s.strip.node),
       ...(anyBus ? [sep()] : []),
-      masterStrip.node,
-      addBusBtn);
+      masterStrip.node);
   }
 
   return {
