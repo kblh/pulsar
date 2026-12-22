@@ -434,8 +434,11 @@ input[type=range] { flex: 1 1 8ch; accent-color: var(--accent); padding: 0; }
   min-height: var(--transport-h); padding: 0 var(--pad-r) env(safe-area-inset-bottom) var(--pad-l);
   background: var(--bg); border-top: 1px solid var(--line);
 }
-.transport .hud-slider { flex: 1 1 0; }
-.transport:not(.tempo-on) .hud-slider { opacity: 0.55; }
+.transport .bpm-input { width: 4.2em; flex: 0 0 auto; text-align: center; }
+.transport:not(.tempo-on) .bpm-input { opacity: 0.55; }
+.transport .key-box { display: flex; gap: 6px; min-width: 0; flex: 1 1 0; }
+.transport .key-box select { min-width: 0; flex: 1 1 0; max-width: 200px; }
+.transport:not(.key-on) .key-box { opacity: 0.55; }
 .transport .icon-btn[aria-pressed=false] { color: var(--dim); }
 .transport .icon-btn[aria-pressed=true] { color: var(--accent); text-shadow: 0 0 8px var(--glow); }
 body.tempo-on .bpm-row { opacity: 0.45; }

@@ -22,7 +22,7 @@ import { MAX_FILE_BYTES } from './scene-file.js';
 import { moduleFilename, moduleToFile, parseModuleFile } from './module-file.js';
 import { createCard } from './card.js';
 import { iconButton, setIcon, icon } from './icons.js';
-import { createSlider, createSegmented } from './controls.js';
+import { createSegmented } from './controls.js';
 import { createKnob } from './knob.js';
 import { createEnvelopeEditor } from './envelope.js';
 import { splitRoot, joinRoot, formatCents } from './hud.js';
@@ -151,6 +151,9 @@ function pitchRows(m, { withNotes, withOctaves = true, melodic = false }) {
   rows.syncMode = () => { // the keyboard can switch the mode
     const now = m.params.pitchConfig.mode;
     if (now !== shown) mode.set((shown = now));
+    const pc = m.params.pitchConfig; // the global key can change them
+    if (pc.root && rootSelect.value !== pc.root) rootSelect.value = pc.root;
+    if (pc.scale && scaleSelect.value !== pc.scale) scaleSelect.value = pc.scale;
     showScale();
   };
   rows.syncMode.octave = () => octave.set(m.params.pitchConfig.octave ?? 0);
@@ -406,7 +409,7 @@ function rootPicker(m) {
     min: 0, max: 6, step: 1, format: String, label: 'octave', ariaLabel: 'octave', value: cur().octave, defaultValue: 2,
     onInput: (o) => apply(tone.value, o),
   });
-  return [field('base tone', tone), knobs(octave.node)];
+  return Object.assign([field('base tone', tone), knobs(octave.node)], { show: () => { if (document.activeElement !== tone) show(); } });
 }
 
 /** The live synth: pads to play, three oscillators, an envelope and a scale. */
@@ -479,10 +482,13 @@ function synthControls(m, live) {
   ];
 }
 
-function droneControls(m) {
+function droneControls(m, live) {
+  const root = rootPicker(m);
+  const pitch = pitchRows(m, { withNotes: true });
+  live.push({ update: () => { root.show(); pitch.syncMode(); } }); // the global key can move them
   return [
     oscGroup(m),
-    group('pitch', ...rootPicker(m), ...pitchRows(m, { withNotes: true })),
+    group('pitch', ...root, ...pitch),
     group('evolution', knobs(
       paramKnob('max extra', m, 'maxExtra', { min: 0, max: 6, step: 1 }),
       paramKnob('rate', m, 'rate', { min: 1, max: 10, step: 1 }),
@@ -1118,15 +1124,24 @@ export function mountUi({ engine, effectsEl, mixerEl = null, modulesEl, synthsEl
   global.onclick = togglePlay;
   const tempoToggle = iconButton('metronome', { label: 'global bpm' });
   tempoToggle.onclick = () => engine.setTempo({ on: !engine.tempo.on });
-  const tempoSlider = createSlider({
-    min: TEMPO_MIN, max: TEMPO_MAX, step: 1, nudge: 1, format: String, ariaLabel: 'global bpm', value: engine.tempo.bpm,
-    onInput: (v) => {
-      engine.setTempo({ bpm: v });
-      tempoSlider.set(engine.tempo.bpm);
-    },
-  });
-  transportEl.append(global, tempoToggle, tempoSlider.node);
+  const tempoInput = el('input', { type: 'number', className: 'bpm-input', min: TEMPO_MIN, max: TEMPO_MAX, step: 1, value: engine.tempo.bpm });
+  tempoInput.setAttribute('aria-label', 'global bpm');
+  tempoInput.onchange = () => {
+    const v = Number(tempoInput.value);
+    if (Number.isFinite(v)) engine.setTempo({ bpm: v });
+    tempoInput.value = engine.tempo.bpm;
+  };
+  // The global key: while it is on, every melodic, synth and drone module plays in this root and scale.
+  const keyToggle = iconButton('scale', { label: 'global scale' });
+  keyToggle.onclick = () => engine.setKey({ on: !engine.key.on });
+  const keyRoot = select(ROOTS, engine.key.root, (root) => engine.setKey({ root }));
+  const keyScale = select(Object.keys(SCALES), engine.key.scale, (scale) => engine.setKey({ scale }));
+  keyRoot.setAttribute('aria-label', 'global root');
+  keyScale.setAttribute('aria-label', 'global scale');
+  const keyBox = el('span', { className: 'key-box' }, keyRoot, keyScale);
+  transportEl.append(global, tempoToggle, tempoInput, keyToggle, keyBox);
   let tempoSig = '';
+  let keySig = '';
   document.addEventListener('keydown', (e) => {
     if (!shouldHandleSpace(e)) return;
     e.preventDefault(); // the page must not scroll
@@ -1148,12 +1163,21 @@ export function mountUi({ engine, effectsEl, mixerEl = null, modulesEl, synthsEl
     if (tSig !== tempoSig) { // a scene load or a new module can change what the tempo controls show
       tempoSig = tSig;
       tempoToggle.setAttribute('aria-pressed', String(t.on));
-      tempoSlider.set(t.bpm);
+      if (document.activeElement !== tempoInput) tempoInput.value = t.bpm;
       transportEl.classList.toggle('tempo-on', t.on);
       document.body.classList.toggle('tempo-on', t.on);
       for (const r of document.querySelectorAll('.bpm-row')) {
         if (t.on) r.title = 'global BPM is on'; else r.removeAttribute('title');
       }
+    }
+    const k = engine.key;
+    const kSig = `${k.on}:${k.root}:${k.scale}`;
+    if (kSig !== keySig) { // a scene load can change the key
+      keySig = kSig;
+      keyToggle.setAttribute('aria-pressed', String(k.on));
+      keyRoot.value = k.root;
+      keyScale.value = k.scale;
+      transportEl.classList.toggle('key-on', k.on);
     }
     const sig = engine.effects.map((fx) => `${fx.id}:${fx.name}`).join();
     if (sig !== effectsSig) {
@@ -1208,7 +1232,7 @@ export function mountUi({ engine, effectsEl, mixerEl = null, modulesEl, synthsEl
     }
     const snapshot = () => {
       const empty = !engine.modules.length && !engine.effects.length;
-      draft.save(empty ? null : serializeScene({ modules: engine.modules, effects: engine.effects, stoppedByTransport: engine.stoppedByTransport, sequence: engine.sequence, tempo: engine.tempo, buses: engine.buses, master: engine.masterBus }));
+      draft.save(empty ? null : serializeScene({ modules: engine.modules, effects: engine.effects, stoppedByTransport: engine.stoppedByTransport, sequence: engine.sequence, tempo: engine.tempo, key: engine.key, buses: engine.buses, master: engine.masterBus }));
     };
     setInterval(snapshot, 1500);
     addEventListener('pagehide', snapshot);

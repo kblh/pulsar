@@ -68,7 +68,9 @@ function fakeEngine({ stopped = false, failAddModule = [], failSetVolume = [], f
     toggle(m) { m.running = !m.running; log.push(`toggle:${m.type}`); },
     setRunning(m, on) { if (m.running !== on) { m.running = on; log.push(`toggle:${m.type}`); } },
     tempoCalls: [],
+    keyCalls: [],
     setTempo(t) { e.tempoCalls.push(t); },
+    setKey(k) { e.keyCalls.push(k); },
     sequenceData: null,
     addSequence(data) {
       if (failAddSequence) throw new Error('boom');

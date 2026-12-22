@@ -8,6 +8,7 @@ import { ROOTS } from './options.js';
 import { createMelodicModule, createRhythmicModule, createDroneModule, createSynthModule, cleanOscs, moduleOscs, cleanSounds, cleanRotation } from './module.js';
 import { cleanDuration, cleanUnit, MAX_PARTS } from './sequence.js';
 import { cleanTempo, DEFAULT_TEMPO } from './timing.js';
+import { cleanKey, DEFAULT_KEY } from './global-key.js';
 
 export const NAME_MAX = 24;
 const MODULE_TYPES = ['melodic', 'rhythmic', 'drone', 'synth'];
@@ -63,7 +64,7 @@ const insertsOf = (chain) => (chain?.toData ? clone(chain.toData()) : []);
  * Plain-data snapshot of what the user set up (not the evolved state). `stoppedByTransport(m)` marks modules only [stop all] stopped.
  * Routing (buses, the master, bus sends, mute) is written only when it differs from the defaults, so a scene without it reads as before.
  */
-export function serializeScene({ modules, effects, stoppedByTransport = () => false, sequence = null, tempo = null, buses = [], master = null }) {
+export function serializeScene({ modules, effects, stoppedByTransport = () => false, sequence = null, tempo = null, key = null, buses = [], master = null }) {
   const index = new Map(effects.map((fx, i) => [fx.id, i]));
   const busIndex = new Map((buses ?? []).map((b, i) => [b.id, i]));
   const position = new Map(modules.map((m, i) => [m.id, i]));
@@ -74,6 +75,7 @@ export function serializeScene({ modules, effects, stoppedByTransport = () => fa
   return {
     version: 1,
     ...(tempo ? { tempo: cleanTempo(tempo) } : {}),
+    ...(key?.on ? { key: cleanKey(key) } : {}), // written only while it is on, so a scene without it reads as before
     effects: effects.map((fx) => ({ type: fx.type, name: fx.name ?? fx.type, enabled: fx.enabled !== false, params: clone(fx.params) })),
     ...(buses?.length
       ? { buses: buses.map((b) => ({ name: b.name, volume: b.volume ?? 1, pan: b.pan ?? 0, muted: b.muted === true, effects: insertsOf(b.chain) })) }
@@ -320,8 +322,9 @@ export function validateScene(data) {
   if (!effects.length && !modules.length) return { scene: null, problems: [...problems, 'scene is empty'] };
   const sequence = data.sequence === undefined ? null : cleanSequence(data.sequence, moduleRemap, problems);
   const tempo = isObj(data.tempo) ? cleanTempo(data.tempo) : null; // older scenes have none
+  const key = isObj(data.key) ? cleanKey(data.key) : null;
   return {
-    scene: { version: 1, effects, ...(buses.length ? { buses } : {}), ...(master ? { master } : {}), modules, ...(sequence ? { sequence } : {}), ...(tempo ? { tempo } : {}) },
+    scene: { version: 1, effects, ...(buses.length ? { buses } : {}), ...(master ? { master } : {}), modules, ...(sequence ? { sequence } : {}), ...(tempo ? { tempo } : {}), ...(key?.on ? { key } : {}) },
     problems,
   };
 }
@@ -396,6 +399,7 @@ function addInserts(chain, inserts, where, skipped) {
 export function applyScene(engine, scene, ui, { stopped = false } = {}) {
   const skipped = [];
   ui.clear();
+  engine.setKey(scene.key ?? DEFAULT_KEY); // set before the modules are built, they are put into it as they are added
   engine.setTempo(scene.tempo ?? DEFAULT_TEMPO); // a scene without a tempo plays at the modules' own
   if (engine.isStopped()) engine.playAll(); // a leftover [stop all] would otherwise start the new modules stopped
 

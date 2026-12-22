@@ -8,6 +8,7 @@ import { loadWorklet, hasWorklet } from './worklet.js';
 import { createSequence } from './sequence.js';
 import { setFxTempo } from './fx.js';
 import { createTempo, STEPS_PER_BAR, stepDuration } from './timing.js';
+import { createKey, applyKey } from './global-key.js';
 
 const RAMP = 0.02; // seconds, as in mix.js
 
@@ -63,6 +64,7 @@ export function createEngine() {
   };
   const modules = [];
   const tempo = createTempo();
+  const key = createKey();
   const transport = createTransport();
   const mixes = new Map();
   const buses = createBuses(ctx, masterIn);
@@ -126,6 +128,12 @@ export function createEngine() {
     setTempo: (partial) => {
       tempo.set(partial);
       setFxTempo(tempo.state.bpm); // delays with sync on follow it
+    },
+    /** The global key ({ on, root, scale }); pitched modules play in it while `on`. */
+    key: key.state,
+    setKey: (partial) => {
+      key.set(partial);
+      for (const m of modules) applyKey(m, key.state);
     },
     setRunning,
     addSequence(data) {
@@ -202,6 +210,7 @@ export function createEngine() {
     },
     resume: () => (ctx.state === 'running' ? Promise.resolve() : ctx.resume()),
     addModule(m) {
+      applyKey(m, key.state);
       if (m.type === 'synth') {
         // Only one synth is active (the one the keyboard plays): a new one waits when another is, and starting one stops the rest.
         if (modules.some((x) => x.type === 'synth' && x.running)) m.stop();
