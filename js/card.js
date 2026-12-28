@@ -8,10 +8,10 @@ function el(tag, props = {}, ...children) {
 
 /**
  * One module or effect: a single node that is a small card until `detail.open(card)` makes it fill the screen.
- * The header is always visible; `lead` comes before the title, `trail` at the end of the title row, `quick` after it. The rename field, `actions`
+ * `bg` is an animated canvas behind the content and `mix` a row under the header (volume and pan). The header is always visible; `lead` comes before the title, `trail` at the end of the title row, `quick` after it. The rename field, `actions`
  * and the close button show only in the detail, the `body` too.
  */
-export function createCard({ kind, title, nameEditor, lead = [], trail = [], quick = [], actions = [], body = [], detail, iconName }) {
+export function createCard({ kind, title, nameEditor, lead = [], trail = [], quick = [], actions = [], body = [], detail, iconName, mix = null, bg = null }) {
   // A real button, so the keyboard can open the card; clicking elsewhere on the card works too.
   const name = el('button', { className: 'card-name', type: 'button', textContent: title });
   name.setAttribute('aria-expanded', 'false');
@@ -21,7 +21,7 @@ export function createCard({ kind, title, nameEditor, lead = [], trail = [], qui
     el('span', { className: 'card-title' }, ...(iconName ? [el('span', { className: 'card-icon' }, icon(iconName))] : []), name, el('span', { className: 'card-name-edit' }, nameEditor), ...trail),
     ...quick,
     el('span', { className: 'card-actions' }, ...actions, closeBtn));
-  const node = el('section', { className: `card ${kind}` }, head, el('div', { className: 'card-body' }, ...body));
+  const node = el('section', { className: `card ${kind}` }, ...(bg ? [bg] : []), head, ...(mix ? [mix] : []), el('div', { className: 'card-body' }, ...body));
   const card = {
     node,
     setTitle(text) {

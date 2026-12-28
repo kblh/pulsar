@@ -21,7 +21,7 @@ body {
   margin: 0; padding: var(--pad); padding-bottom: calc(var(--transport-h) + env(safe-area-inset-bottom) + var(--pad));
   padding-left: var(--pad-l); padding-right: var(--pad-r);
   background: var(--bg); color: var(--fg);
-  font: 14px/1.5 ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  font: 12px/1.5 ui-monospace, "SF Mono", Menlo, Consolas, monospace;
 }
 
 /* main bar */
@@ -169,7 +169,7 @@ header.bar button { min-height: 44px; min-width: 44px; color: var(--accent); }
 .knob-compact { width: 48px; }
 .knob-compact .knob { width: 44px; height: 44px; }
 .knob-label { font-size: 12px; letter-spacing: 0.04em; color: var(--dim); white-space: nowrap; }
-.knob-value { min-height: 1.4em; font-size: 11px; color: var(--dim); white-space: nowrap; }
+.knob-value { min-height: 1.4em; font-size: 12px; color: var(--dim); white-space: nowrap; }
 .knob { width: 64px; height: 64px; border-radius: 50%; cursor: ns-resize; touch-action: none; }
 .knob:focus-visible { outline: 1px solid var(--accent); outline-offset: 2px; }
 .knob-svg { display: block; width: 100%; height: 100%; overflow: visible; }
@@ -180,7 +180,7 @@ header.bar button { min-height: 44px; min-width: 44px; color: var(--accent); }
 .knob-pointer { stroke: #f2f2f2; stroke-width: 3; stroke-linecap: round; }
 .knob.active .knob-cap { fill: #3a3a3a; }
 .pedal-plate { width: 100%; padding: 6px 0; text-align: center; background: rgba(0, 0, 0, 0.28); border: 1px solid rgba(255, 255, 255, 0.12); border-radius: 6px; }
-.pedal-sync { display: inline-flex; align-items: center; gap: 6px; margin-left: 12px; font-size: 0.75em; vertical-align: middle; }
+.pedal-sync { display: inline-flex; align-items: center; gap: 6px; margin-left: 12px; font-size: 12px; vertical-align: middle; }
 .pedal-name { font-size: 15px; font-weight: 700; letter-spacing: 0.3em; text-indent: 0.3em; color: var(--fg); }
 .pedal-foot { display: flex; flex-direction: column; align-items: center; gap: 10px; margin-top: 4px; }
 .pedal-led { width: 12px; height: 12px; border-radius: 50%; background: #ff3b30; box-shadow: 0 0 10px 2px rgba(255, 59, 48, 0.8), inset 0 1px 2px rgba(255, 255, 255, 0.6); }
@@ -351,12 +351,12 @@ input[type=range] { flex: 1 1 8ch; accent-color: var(--accent); padding: 0; }
 }
 .play-pads.kalimba .play-pad.tine {
   flex: 1 1 0; min-width: 0; min-height: 0; aspect-ratio: auto; height: calc(100% - var(--len, 0) * 12%);
-  display: flex; align-items: flex-start; justify-content: center; padding: 6px 0 0; border-radius: 4px 4px 8px 8px; font-size: 10px;
+  display: flex; align-items: flex-start; justify-content: center; padding: 6px 0 0; border-radius: 4px 4px 8px 8px; font-size: 12px;
 }
 .play-pads.pad-keys { display: flex; gap: 0; height: 140px; width: 100%; }
 .play-pads.pad-keys .play-pad {
   flex: 1 1 0; min-width: 0; min-height: 0; aspect-ratio: auto; border-radius: 0; margin-left: -1px; padding: 0 0 10px;
-  display: flex; flex-direction: column; align-items: center; justify-content: space-between; font-size: 10px;
+  display: flex; flex-direction: column; align-items: center; justify-content: space-between; font-size: 12px;
 }
 .play-pads.pad-keys .play-pad:first-child { margin-left: 0; border-radius: 4px 0 0 4px; }
 .play-pads.pad-keys .play-pad:last-child { border-radius: 0 4px 4px 0; }
@@ -495,7 +495,7 @@ body.tempo-on .bpm-row, .key-overridden { opacity: 0.45; }
 .field[hidden] { display: none; }
 .pair select[hidden] { display: none; }
 
-/* mixer: a vertical strip per module, bus and the master, scrolled sideways when they do not fit */
+/* buses: a vertical strip per bus and the master, scrolled sideways when they do not fit */
 .mixer { position: relative; }
 .mixer-strips { display: flex; align-items: stretch; gap: 6px; overflow-x: auto; padding-bottom: 6px; overscroll-behavior-x: contain; }
 .strip {
@@ -508,9 +508,9 @@ body.tempo-on .bpm-row, .key-overridden { opacity: 0.45; }
 .strip-name { width: 100%; min-height: 44px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: center; font-size: 12px; line-height: 44px; color: var(--accent); }
 span.strip-name { color: var(--fg); }
 .strip .led-meter.strip-meter { flex: none; width: 100%; }
-.strip .knob-compact .knob-value { font-size: 11px; }
+.strip .knob-compact .knob-value { font-size: 12px; }
 .strip-gap { min-height: 44px; }
-.strip-output { width: 100%; min-width: 0; min-height: 32px; margin-bottom: 4px; font-size: 11px; text-overflow: ellipsis; }
+.strip-output { width: 100%; min-width: 0; min-height: 32px; margin-bottom: 4px; font-size: 12px; text-overflow: ellipsis; }
 .strip-output[hidden] { display: none; }
 .strip-toggles { display: flex; gap: 2px; min-height: 44px; }
 .strip-toggle { min-width: 34px; min-height: 44px; border: 1px solid var(--line); border-radius: 4px; color: var(--dim); }
@@ -529,7 +529,7 @@ span.strip-name { color: var(--fg); }
   position: absolute; inset: auto 0 0 0; height: calc(var(--p, 0) * 1%);
   background: linear-gradient(0deg, color-mix(in srgb, var(--accent) 55%, transparent), var(--accent)); box-shadow: 0 0 8px var(--glow);
 }
-.fader-value { font-size: 11px; color: var(--dim); }
+.fader-value { font-size: 12px; color: var(--dim); }
 /* bus and master cards live only as a detail: closed, the strip stands for them */
 .mixer > .card:not(.open) { display: none; }
 .inserts { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px 24px; }
@@ -553,6 +553,19 @@ span.strip-name { color: var(--fg); }
 .insert-add-row { display: flex; justify-content: center; margin: 12px 0; }
 .limiter-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 8px 0; }
 .insert-add { text-align: center; text-align-last: center; }
-.menu-version { grid-column: span 6; padding: 6px 12px 2px; font-size: 0.75em; text-align: right; }
+.menu-version { grid-column: span 6; padding: 6px 12px 2px; font-size: 12px; text-align: right; }
 .icon-btn.has-update { position: relative; }
 .icon-btn.has-update::after { content: ''; position: absolute; top: 6px; right: 6px; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
+
+/* a module card: [M] [S] icon name on top, the volume slider and the pan knob under it, and an animated HUD behind them (twice the old height) */
+.card-viz { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: inherit; pointer-events: none; z-index: 0; }
+.card.open .card-viz { display: none; }
+.card > :not(.card-viz) { position: relative; z-index: 1; }
+.card.module:not(.synth):not(.open) { min-height: 100px; }
+.card-mix { display: flex; align-items: center; gap: 8px; padding-bottom: 8px; }
+.card-mix .hud-slider { flex: 1 1 0; }
+.card-mix .hud-value { min-width: 4ch; }
+.card-mix .knob-wrap { flex: none; }
+.card-mix .knob-value { display: none; }
+.card-head > .strip-toggle { flex: none; min-width: 44px; }
+.card.stopped:not(.open) .card-mix { opacity: 0.5; }

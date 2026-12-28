@@ -289,11 +289,11 @@ function chainCard({ engine, chain, title, kind, nameEditor, actions = [], detai
 }
 
 /**
- * The mixer section: a strip per module, per bus and the master, then an add-bus button. Bus and master strips open
+ * The buses section: a strip per bus and the master (always there), then an add-bus button. The modules' own volume, pan, mute and solo live on their cards. Bus and master strips open
  * a detail card with their insert chain. `update(dt)` runs every frame: it rebuilds the strips when modules or buses come
  * and go, and paints meters and states.
  */
-export function mountMixer({ engine, container, detail, say, nameEditor, moduleCard = () => null }) {
+export function mountMixer({ engine, container, detail, say, nameEditor }) {
   const strips = el('div', { className: 'mixer-strips' });
   container.append(strips);
   const chains = new Map(); // bus id -> { card, update, bus }
@@ -346,16 +346,6 @@ export function mountMixer({ engine, container, detail, say, nameEditor, moduleC
 
   function rebuild() {
     const anyBus = engine.buses.length > 0;
-    const moduleStrip = (m) => createStrip({
-      kind: 'module', name: () => m.name, level: () => engine.level(m),
-      open: () => { const c = moduleCard(m); if (c) detail.open(c); }, openTitle: 'open the module',
-      volume: () => m.volume, setVolume: (v) => engine.setVolume(m, v),
-      pan: () => m.pan, setPan: (v) => engine.setPan(m, v),
-      muted: () => m.muted, setMuted: (on) => engine.setMuted(m, on),
-      solo: () => m.solo, setSolo: (on) => engine.setSolo(m, on),
-      output: { get: () => m.output, set: (id) => engine.setOutput(m, id), buses: () => engine.buses },
-      state: (anySolo) => stripState({ muted: m.muted, solo: engine.soloPlays(m) }, anySolo),
-    });
     const busStrip = (bus) => ({
       card: chains.get(bus.id)?.card,
       strip: createStrip({
@@ -375,15 +365,12 @@ export function mountMixer({ engine, container, detail, say, nameEditor, moduleC
       state: () => ({ muted: engine.masterBus.muted, dimmed: false }),
     });
     stripList = [
-      ...engine.modules.map((m) => ({ strip: moduleStrip(m), get card() { return moduleCard(m); } })),
       ...engine.buses.map(busStrip),
       { strip: masterStrip, card: master.card },
     ];
     const sep = () => el('span', { className: 'strip-sep', role: 'separator' });
     strips.replaceChildren(
-      ...engine.modules.map((_, i) => stripList[i].strip.node),
-      ...(engine.modules.length ? [sep()] : []),
-      ...stripList.slice(engine.modules.length, -1).map((s) => s.strip.node),
+      ...stripList.slice(0, -1).map((s) => s.strip.node),
       ...(anyBus ? [sep()] : []),
       masterStrip.node);
   }
@@ -395,7 +382,7 @@ export function mountMixer({ engine, container, detail, say, nameEditor, moduleC
       // buses the engine no longer has (or got without a panel) are brought in line first
       for (const id of [...chains.keys()]) if (!engine.buses.some((b) => b.id === id)) removeBusPanel(id);
       for (const bus of engine.buses) addBusPanel(bus);
-      const s = stripsSig(engine.modules, engine.buses);
+      const s = stripsSig([], engine.buses); // modules carry their own volume, pan, mute and solo on their cards
       if (s !== sig) {
         sig = s;
         rebuild();
