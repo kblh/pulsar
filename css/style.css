@@ -492,7 +492,7 @@ body.tempo-on .bpm-row, .key-overridden { opacity: 0.45; }
 .pair select[hidden] { display: none; }
 
 /* buses: a card per bus and the master, like the module cards */
-.strip-toggle { min-width: 34px; min-height: 44px; border: 1px solid var(--line); border-radius: 4px; color: var(--dim); }
+.strip-toggle { min-width: 34px; min-height: 44px; border: 1px solid var(--line); border-radius: 4px; color: var(--dim); background: color-mix(in srgb, var(--panel) 50%, transparent); }
 .strip-toggle[aria-pressed=true], .strip-toggle[aria-pressed=true]:hover { color: var(--bg); background: var(--accent); text-shadow: none; }
 .inserts { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px 24px; }
 .insert { display: flex; flex-direction: column; align-items: center; width: min(100%, 280px); }
