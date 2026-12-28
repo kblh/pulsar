@@ -10,7 +10,6 @@ import { createCircle } from './circle.js';
 import { WAVES, ROOTS } from './options.js';
 import { cleanName, NAME_MAX, serializeModule, cloneModuleData, addModuleFromData, MAX_MODULES, MAX_EFFECTS } from './scene.js';
 import { createSwitch } from './switch.js';
-import { createVuMeter } from './vu-meter.js';
 import { createCardViz } from './card-viz.js';
 import { createModuleMix } from './module-mix.js';
 import { mountScenes, defaultDownload } from './scenes-ui.js';
@@ -676,7 +675,7 @@ function rhythmicControls(m, live) {
 }
 
 export function mountUi({ engine, effectsEl, mixerEl = null, modulesEl, synthsEl, sequenceEl, addBtn, addMenuEl, menuBtn, mainMenuEl, statusEl, transportEl, scenePanelEl, store, draft = null, accent, updates = null }) {
-  const panels = new Map(); // module id -> { card, rows, module, mix, viz, synthOn, vu }
+  const panels = new Map(); // module id -> { card, rows, module, mix, viz, synthOn }
   const fxCards = new Map(); // effect id -> { card, fx, bypass, pedal }
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
   const detail = createDetail({
@@ -796,8 +795,8 @@ export function mountUi({ engine, effectsEl, mixerEl = null, modulesEl, synthsEl
     const isSynth = m.type === 'synth'; // played by hand: no start / stop
     // A synth is switched on or off like an effect (only one is on at a time); the other modules keep running and are muted or unmuted.
     const synthOn = isSynth ? createSwitch({ label: 'synth on', on: m.running, onToggle: () => { engine.setRunning(m, !m.running); synthOn.set(m.running); } }) : null;
-    const mix = isSynth ? null : createModuleMix(engine, m); // [M] [S], volume and pan sit on the card itself
-    const viz = isSynth ? null : createCardViz(m.type);
+    const mix = createModuleMix(engine, m); // [M] [S], volume and pan sit on the card itself
+    const viz = createCardViz(m.type);
     const remove = { icon: 'trash', label: 'remove', onSelect: () => removeModulePanel(m.id) };
     const cloneBtn = {
       icon: 'clone',
@@ -817,7 +816,6 @@ export function mountUi({ engine, effectsEl, mixerEl = null, modulesEl, synthsEl
       label: 'export',
       onSelect: () => defaultDownload(moduleFilename(m.name), moduleToFile(serializeModule(m, engine.stoppedByTransport))),
     };
-    const vu = isSynth ? createVuMeter() : null;
 
     let rows;
     if (m.type === 'drone') {
@@ -863,18 +861,17 @@ export function mountUi({ engine, effectsEl, mixerEl = null, modulesEl, synthsEl
       iconName: { melodic: 'note', rhythmic: 'drum', drone: 'wave', synth: 'pads' }[m.type],
       title: `${m.name}`,
       nameEditor: nameEditor(m),
-      lead: mix ? mix.lead : [],
+      lead: mix.lead,
       trail: synthOn ? [synthOn.node] : [],
-      quick: vu ? [vu.node] : [],
-      mix: mix?.row,
-      bg: viz?.node,
+      mix: mix.row,
+      bg: viz.node,
       actions: [actionsMenu([cloneBtn, exportBtn, remove])],
       body: [el('div', { className: 'groups' }, ...controls, ...(rows.length && !rhythmGroup ? [group('pattern view', grid)] : []))],
       detail,
     });
     createSectionNav({ scroller: card.node, head: card.node.querySelector('.card-head'), groups: [...card.node.querySelectorAll('.group')] });
     (isSynth && synthsEl ? synthsEl : modulesEl).append(card.node);
-    panels.set(m.id, { card, rows: [...rows, ...live], module: m, mix, viz, synthOn, vu, syncOutput: output.update });
+    panels.set(m.id, { card, rows: [...rows, ...live], module: m, mix, viz, synthOn, syncOutput: output.update });
   }
 
   async function add(factory) {
@@ -1220,16 +1217,14 @@ export function mountUi({ engine, effectsEl, mixerEl = null, modulesEl, synthsEl
       pedal.setEnabled(fx.enabled);
       viz.update(now / 1000, dt, { active: fx.enabled });
     }
-    for (const { card, rows, module, mix, viz, synthOn, vu, syncOutput } of panels.values()) {
+    for (const { card, rows, module, mix, viz, synthOn, syncOutput } of panels.values()) {
       syncOutput();
       card.setTitle(`${module.name}`);
-      const on = engine.isPlaying(module);
-      const silenced = mix ? mix.update() : !on; // muted, or silenced by a solo elsewhere
-      if (mix || synthOn) card.node.classList.toggle('stopped', silenced);
+      const silenced = mix.update() || !engine.isPlaying(module); // muted, silenced by a solo elsewhere, or a synth that is off
+      card.node.classList.toggle('stopped', silenced);
       if (synthOn) synthOn.set(module.running);
-      viz?.update(now / 1000, dt, { active: !silenced, level: engine.level(module) });
+      viz.update(now / 1000, dt, { active: !silenced, level: engine.level(module) });
       if (card.node.classList.contains('open')) rows.forEach((r) => r.update(module.playhead));
-      else vu?.update(engine.level(module), dt);
     }
     sequenceUi?.update();
     mixer?.update(dt);

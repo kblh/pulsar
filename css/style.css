@@ -64,29 +64,27 @@ header.bar button { min-height: 44px; min-width: 44px; color: var(--accent); }
 .section-title .menu { text-transform: none; letter-spacing: normal; }
 .cards { display: grid; gap: 12px; align-items: start; /* at most 3 columns, each at least 300px, else fewer */
   grid-template-columns: repeat(auto-fill, minmax(max(min(100%, 300px), calc((100% - 24px) / 3)), 1fr)); }
-/* synths: a landscape tile (half the width on a phone); effects: a portrait tile like a guitar pedal (a third of the width on a phone) */
-.cards-synth { grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 260px)); }
+/* effects: a portrait tile like a guitar pedal (a third of the width on a phone) */
 .cards-fx { grid-template-columns: repeat(auto-fill, minmax(min(100%, 90px), 100px)); }
 @media (max-width: 480px) {
-  .cards-synth { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .cards-fx { grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: stretch; }
   .card:not(.open) .card-title { flex: 1 1 0; }
   .card.effect:not(.open) .card-title { letter-spacing: 0; font-size: 12px; }
 }
-.card.synth:not(.open), .card.effect:not(.open) { display: flex; flex-direction: column; width: 100%; min-width: 0; }
+.card.effect:not(.open) { display: flex; flex-direction: column; width: 100%; min-width: 0; }
 .card.effect:not(.open) { aspect-ratio: 5 / 8; }
-.card.synth:not(.open) .card-head, .card.effect:not(.open) .card-head {
+.card.effect:not(.open) .card-head {
   flex: 1; flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 8px; padding: 10px 0;
 }
-.card.synth:not(.open) .card-head > *, .card.effect:not(.open) .card-head > * { flex: none; max-width: none; }
-.card.synth:not(.open) .card-title, .card.effect:not(.open) .card-title { white-space: normal; overflow-wrap: anywhere; }
+.card.effect:not(.open) .card-head > * { flex: none; max-width: none; }
+.card.effect:not(.open) .card-title { white-space: normal; overflow-wrap: anywhere; }
 .card.effect:not(.open) .card-title { display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; }
 .card.effect:not(.open) .card-title { letter-spacing: 0; font-size: 12px; }
 .card.effect:not(.open) .card-name { text-overflow: clip; }
 .card.effect:not(.open) .card-icon { margin: 0; }
 .card.effect:not(.open) .card-icon .icon { width: 30px; height: 30px; }
 .card.effect:not(.open) .card-name { text-align: center; }
-/* the synth tile has two rows: the name with the switch at its end, then the volume */
+/* a synth's name has the on / off switch at its end */
 .card.synth .card-title { display: flex; align-items: center; gap: 4px; }
 .card.synth .card-title > .switch { margin-left: auto; }
 .card.effect:not(.open) .card-head > .switch { order: 2; align-self: center; margin-top: auto; }
@@ -117,7 +115,6 @@ header.bar button { min-height: 44px; min-width: 44px; color: var(--accent); }
 .led-meter { display: flex; align-items: center; gap: 2px; flex: 0 1 140px; min-width: 0; }
 .led { flex: 1 1 0; min-width: 0; max-width: 8px; aspect-ratio: 1; border-radius: 50%; background: var(--line); }
 .led.on { background: var(--accent); box-shadow: 0 0 5px var(--glow); }
-.card.synth:not(.open) .led-meter { flex-basis: auto; width: 100%; }
 .card.stopped:not(.open) .led-meter { opacity: 0.6; }
 .card.open .led-meter { display: none; }
 .card-icon { display: inline-flex; vertical-align: middle; margin-right: 8px; }
@@ -561,7 +558,7 @@ span.strip-name { color: var(--fg); }
 .card-viz { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: inherit; pointer-events: none; z-index: 0; }
 .card.open .card-viz { display: none; }
 .card > :not(.card-viz) { position: relative; z-index: 1; }
-.card.module:not(.synth):not(.open) { min-height: 100px; }
+.card.module:not(.open), .card.sequence:not(.open) { min-height: 100px; }
 .card-mix { display: flex; align-items: center; gap: 8px; padding-bottom: 8px; }
 .card-mix .hud-slider { flex: 1 1 0; }
 .card-mix .hud-value { min-width: 4ch; }
@@ -569,3 +566,7 @@ span.strip-name { color: var(--fg); }
 .card-mix .knob-value { display: none; }
 .card-head > .strip-toggle { flex: none; min-width: 44px; }
 .card.stopped:not(.open) .card-mix { opacity: 0.5; }
+
+/* the sequence card: play and name on top, "part n/m" and the progress bar as a row under them */
+.card-mix.seq-quick { width: auto; display: flex; gap: 12px; }
+.card-mix .seq-progress { flex: 1; height: 6px; }

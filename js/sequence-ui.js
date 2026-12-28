@@ -1,4 +1,5 @@
 import { createCard } from './card.js';
+import { createCardViz } from './card-viz.js';
 import { createSlider, createSegmented } from './controls.js';
 import { iconButton, setIcon } from './icons.js';
 import { MAX_PARTS, MIN_DURATION, MAX_DURATION, MIN_BARS, MAX_BARS } from './sequence.js';
@@ -28,7 +29,8 @@ export function mountSequenceCard({ engine, seq, detail, container, nameEditor, 
   };
   const status = el('span', { className: 'seq-status' });
   const bar = el('span', { className: 'seq-bar' });
-  const quick = el('span', { className: 'seq-quick' }, status, el('span', { className: 'seq-progress' }, bar));
+  const quick = el('div', { className: 'card-mix seq-quick' }, status, el('span', { className: 'seq-progress' }, bar));
+  const viz = createCardViz('sequence');
   const remove = iconButton('trash', { label: 'remove sequence' });
   remove.onclick = onRemove;
   const body = el('div', { className: 'seq-body' });
@@ -37,7 +39,8 @@ export function mountSequenceCard({ engine, seq, detail, container, nameEditor, 
     title: seq.name,
     nameEditor: el('span', {}, nameEditor(seq)),
     lead: [toggle],
-    quick: [quick],
+    mix: quick,
+    bg: viz.node,
     actions: [remove],
     body: [body],
     detail,
@@ -152,7 +155,10 @@ export function mountSequenceCard({ engine, seq, detail, container, nameEditor, 
       const part = seq.parts[seq.index];
       const text = n ? `part ${seq.index + 1}/${n} · ${clock(seq.running ? Math.ceil(seq.remaining()) : seq.partSeconds(seq.index))}` : 'no parts';
       if (status.textContent !== text) status.textContent = text;
-      bar.style.width = `${n && part ? Math.min(100, (seq.elapsed / seq.partSeconds(seq.index)) * 100) : 0}%`;
+      const fraction = n && part ? Math.min(1, seq.elapsed / seq.partSeconds(seq.index)) : 0;
+      bar.style.width = `${fraction * 100}%`;
+      card.node.classList.toggle('stopped', !seq.running);
+      viz.update(performance.now() / 1000, 1 / 60, { active: seq.running, parts: n, index: seq.index, progress: fraction });
       const note = seq.unit === 'bars' ? barNote() : '';
       if (tempoNote.textContent !== note) tempoNote.textContent = note;
       if (moduleSig() !== sig && !typing()) renderBody();

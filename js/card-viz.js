@@ -104,6 +104,43 @@ const MOTIFS = {
     arc(ctx, cx, cy, r * 1.25, 0, TAU, 0.15, 1);
     ctx.setLineDash([]);
   },
+  /** A wave that scrolls across the card, taller the louder the synth plays. */
+  synth(ctx, w, h, t, p) {
+    ctx.lineWidth = 1.5;
+    for (let layer = 0; layer < 2; layer++) {
+      ctx.globalAlpha = (layer ? 0.2 : 0.35) + 0.4 * p;
+      ctx.beginPath();
+      for (let x = 0; x <= w; x += 3) {
+        const y = h * 0.5 + Math.sin(x * (0.035 + layer * 0.02) + t * (2 - layer * 3)) * h * (0.06 + 0.3 * p) * (layer ? 0.6 : 1);
+        ctx[x ? 'lineTo' : 'moveTo'](x, y);
+      }
+      ctx.stroke();
+    }
+  },
+  /** The parts of a sequence as a timeline with a playhead moving through the current one. */
+  sequence(ctx, w, h, t, p, state) {
+    const { parts = 0, index = 0, progress = 0 } = state.extra ?? {};
+    const n = Math.max(1, parts);
+    const seg = w / n;
+    ctx.lineWidth = 1;
+    ctx.globalAlpha = 0.3;
+    ctx.beginPath();
+    for (let i = 0; i <= n; i++) {
+      ctx.moveTo(i * seg, h * 0.15);
+      ctx.lineTo(i * seg, h * 0.85);
+    }
+    ctx.stroke();
+    ctx.globalAlpha = 0.12;
+    ctx.fillStyle = ctx.strokeStyle;
+    ctx.fillRect(index * seg, h * 0.15, seg * Math.min(1, progress), h * 0.7);
+    const x = (index + Math.min(1, progress)) * seg;
+    ctx.globalAlpha = 0.8;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(x, h * 0.1);
+    ctx.lineTo(x, h * 0.9);
+    ctx.stroke();
+  },
   /** An effect that is on: a turning hexagon in a ring. It does not follow a level (an effect has no meter yet). */
   effect(ctx, w, h, t, p) {
     const cx = w / 2;
@@ -116,7 +153,7 @@ const MOTIFS = {
   },
 };
 
-/** A canvas for a card behind its content. `kind` is 'melodic', 'rhythmic', 'drone' or 'effect'. */
+/** A canvas for a card behind its content. `kind` is 'melodic', 'rhythmic', 'drone', 'synth', 'sequence' or 'effect'. */
 export function createCardViz(kind) {
   const motif = MOTIFS[kind] ?? MOTIFS.drone;
   const node = document.createElement('canvas');
@@ -152,7 +189,8 @@ export function createCardViz(kind) {
 
   return {
     node,
-    update(t, dt, { active, level = 0 }) {
+    update(t, dt, { active, level = 0, ...extra }) {
+      state.extra = extra;
       if (!ctx || !visible || !w || !h) return;
       if (!active) {
         if (!blank) { ctx.clearRect(0, 0, w, h); blank = true; }
@@ -160,7 +198,8 @@ export function createCardViz(kind) {
         state.rings = [];
         return;
       }
-      const target = kind === 'effect' ? 0.5 : levelToPosition(level);
+      const flat = kind === 'effect' || kind === 'sequence'; // no level to follow
+      const target = flat ? 0.5 : levelToPosition(level);
       const before = pos;
       pos = ballistics(pos, target, dt);
       state.rings = stepRings(state.rings, t, pos - before > ATTACK * 0.25 && target > pos);
@@ -175,7 +214,7 @@ export function createCardViz(kind) {
       ctx.clearRect(0, 0, w, h);
       ctx.strokeStyle = color;
       ctx.lineCap = 'round';
-      motif(ctx, w, h, t, kind === 'effect' ? 0.5 + 0.3 * Math.sin(t * 2) : pos, state);
+      motif(ctx, w, h, t, kind === 'effect' ? 0.5 + 0.3 * Math.sin(t * 2) : flat ? 0.5 : pos, state);
       ctx.globalAlpha = 1;
     },
   };
