@@ -104,6 +104,21 @@ const MOTIFS = {
     arc(ctx, cx, cy, r * 1.25, 0, TAU, 0.15, 1);
     ctx.setLineDash([]);
   },
+  /** Mirrored bars around a centre line, like a level scope: they swell with the bus's level. */
+  bus(ctx, w, h, t, p) {
+    const n = Math.max(8, Math.floor(w / 14));
+    const gap = w / n;
+    ctx.lineWidth = 3;
+    ctx.globalAlpha = 0.18 + 0.5 * p;
+    ctx.beginPath();
+    for (let i = 0; i < n; i++) {
+      const x = gap * (i + 0.5);
+      const half = h * 0.4 * (0.05 + p * barWave(i, t));
+      ctx.moveTo(x, h * 0.5 - half);
+      ctx.lineTo(x, h * 0.5 + half);
+    }
+    ctx.stroke();
+  },
   /** A wave that scrolls across the card, taller the louder the synth plays. */
   synth(ctx, w, h, t, p) {
     ctx.lineWidth = 1.5;
@@ -153,7 +168,7 @@ const MOTIFS = {
   },
 };
 
-/** A canvas for a card behind its content. `kind` is 'melodic', 'rhythmic', 'drone', 'synth', 'sequence' or 'effect'. */
+/** A canvas for a card behind its content. `kind` is 'melodic', 'rhythmic', 'drone', 'synth', 'bus', 'sequence' or 'effect'. */
 export function createCardViz(kind) {
   const motif = MOTIFS[kind] ?? MOTIFS.drone;
   const node = document.createElement('canvas');

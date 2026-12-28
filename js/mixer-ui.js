@@ -1,10 +1,9 @@
-import { createVuMeter } from './vu-meter.js';
-import { createKnob } from './knob.js';
+import { createBusMix, createMasterMix, stripState } from './module-mix.js';
+import { createCardViz } from './card-viz.js';
 import { createSwitch } from './switch.js';
 import { createPedal } from './pedal.js';
 import { createCard } from './card.js';
 import { iconButton } from './icons.js';
-import { snap, toFraction, keyValue } from './hud.js';
 import { MAX_BUSES } from './buses.js';
 import { MAX_INSERTS } from './insert-chain.js';
 import { FX_TYPES, FX_NEEDS_WORKLET } from './fx.js';
@@ -18,170 +17,7 @@ function el(tag, props = {}, ...children) {
   return e;
 }
 
-/**
- * What a strip shows: `muted` is its own mute; `dimmed` means silenced by a solo elsewhere (mute wins, so a muted strip is
- * never dimmed). `m.solo` here means "heard through a solo" (itself, its bus or one of its modules). The master is solo-safe.
- */
-export function stripState(m, anySolo, { soloSafe = false } = {}) {
-  const muted = m.muted === true;
-  return { muted, dimmed: !muted && !soloSafe && anySolo && m.solo !== true };
-}
-
-/** A pointer's height on a vertical fader as 0..1: the top is full, the bottom silence. */
-export function faderFraction(clientY, { top, height }) {
-  if (!(height > 0)) return 0;
-  return Math.min(1, Math.max(0, 1 - (clientY - top) / height));
-}
-
-/** Which strips there are, in order: rebuilt when this changes. */
-export const stripsSig = (modules, buses) => `${modules.map((m) => m.id).join()}|${buses.map((b) => b.id).join()}`;
-
-export { moveTarget }; // one step up or down, shared with every reorderable list (js/reorder.js)
-
-const pct = (v) => `${Math.round(v * 100)}%`;
-const panText = (v) => (v === 0 ? 'C' : `${v < 0 ? 'L' : 'R'}${Math.round(Math.abs(v) * 100)}`);
-const FADER = { min: 0, max: 1, step: 0.01 };
-
-/** A vertical volume fader: a `role="slider"` track driven by Pointer Events and keys. `set` does not call `onInput`. */
-function createFader({ value, ariaLabel, onInput }) {
-  let cur = snap(value, FADER);
-  const fill = el('div', { className: 'fader-fill' });
-  const track = el('div', { className: 'fader', tabIndex: 0 }, el('div', { className: 'fader-bar' }, fill));
-  track.setAttribute('role', 'slider');
-  track.setAttribute('aria-orientation', 'vertical');
-  track.setAttribute('aria-valuemin', '0');
-  track.setAttribute('aria-valuemax', '1');
-  track.setAttribute('aria-label', ariaLabel);
-  const valueEl = el('span', { className: 'fader-value' });
-  const render = () => {
-    fill.style.setProperty('--p', String(toFraction(cur, FADER) * 100));
-    track.setAttribute('aria-valuenow', String(cur));
-    track.setAttribute('aria-valuetext', pct(cur));
-    valueEl.textContent = pct(cur);
-  };
-  const change = (next) => {
-    if (next === cur) return;
-    cur = next;
-    render();
-    onInput(cur);
-  };
-  const apply = (y) => change(snap(faderFraction(y, track.getBoundingClientRect()), FADER));
-  let pointerId = null;
-  track.addEventListener('pointerdown', (e) => {
-    if (pointerId !== null || (e.pointerType === 'mouse' && e.button !== 0)) return;
-    pointerId = e.pointerId;
-    try { track.setPointerCapture(e.pointerId); } catch { /* a synthetic event */ }
-    e.preventDefault();
-    track.focus();
-    apply(e.clientY);
-  });
-  track.addEventListener('pointermove', (e) => { if (e.pointerId === pointerId) apply(e.clientY); });
-  const end = (e) => { if (e.pointerId === pointerId) pointerId = null; };
-  for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) track.addEventListener(t, end);
-  track.addEventListener('keydown', (e) => {
-    const v = keyValue(e.key, cur, FADER);
-    if (v === null) return;
-    e.preventDefault();
-    change(v);
-  });
-  render();
-  return {
-    node: el('div', { className: 'fader-wrap' }, track, valueEl),
-    set(v) {
-      const n = snap(v, FADER);
-      if (n === cur) return;
-      cur = n;
-      render();
-    },
-  };
-}
-
-/** A letter toggle (M, S) with its state in aria-pressed. */
-function letterToggle(letter, onClick) {
-  const b = el('button', { type: 'button', className: 'strip-toggle', textContent: letter });
-  b.setAttribute('aria-pressed', 'false');
-  b.onclick = onClick;
-  return b;
-}
-
-/**
- * One channel strip. `ch` gives the channel: { kind, name(), level(), volume(), setVolume(v), pan?(), setPan?(v),
- * muted?(), setMuted?(on), solo?(), setSolo?(on), state(anySolo), open? }.
- */
-function createStrip(ch) {
-  const vu = createVuMeter();
-  vu.node.classList.add('strip-meter');
-  const name = ch.open
-    ? el('button', { type: 'button', className: 'strip-name', title: ch.openTitle ?? 'open the inserts', onclick: ch.open })
-    : el('span', { className: 'strip-name' });
-  const fader = createFader({ value: ch.volume(), ariaLabel: 'volume', onInput: (v) => { ch.setVolume(v); fader.set(ch.volume()); } });
-  const pan = ch.pan ? createKnob({
-    min: -1, max: 1, step: 0.01, format: panText, ariaLabel: 'pan', value: ch.pan(), defaultValue: 0,
-    onInput: (v) => { ch.setPan(v); pan.set(ch.pan()); },
-  }) : null;
-  pan?.node.classList.add('knob-compact');
-  const mute = ch.setMuted ? letterToggle('M', () => ch.setMuted(!ch.muted())) : null;
-  const solo = ch.setSolo ? letterToggle('S', () => ch.setSolo(!ch.solo())) : null;
-  const limit = ch.limiter ? letterToggle('L', () => ch.limiter.set(!ch.limiter.on())) : null;
-  if (limit) {
-    limit.setAttribute('aria-label', 'limiter');
-    limit.title = 'limiter';
-  }
-  // where the module's direct output goes: the master or a bus (shown once there is a bus)
-  const out = ch.output ? el('select', { className: 'strip-output' }) : null;
-  let outSig = null;
-  if (out) {
-    out.hidden = true;
-    out.onchange = () => {
-      ch.output.set(out.value || null);
-      out.value = ch.output.get() ?? '';
-    };
-  }
-  const node = el('div', { className: `strip strip-${ch.kind}` },
-    name, vu.node, fader.node, ...(pan ? [pan.node] : [el('span', { className: 'strip-gap' })]),
-    ...(out ? [out] : []),
-    el('div', { className: 'strip-toggles' }, ...[mute, solo, limit].filter(Boolean)));
-  node.setAttribute('role', 'group');
-  let shown = '';
-  let vol = ch.volume();
-  let pn = ch.pan?.();
-  return {
-    node,
-    focusName: () => name.focus?.(),
-    update(dt, anySolo) {
-      const n = ch.name();
-      if (n !== shown) {
-        shown = n;
-        name.textContent = n;
-        node.setAttribute('aria-label', n);
-        fader.node.firstChild.setAttribute('aria-label', `${n} volume`);
-        pan?.node.querySelector('[role=slider]')?.setAttribute('aria-label', `${n} pan`);
-        mute?.setAttribute('aria-label', `mute ${n}`);
-        solo?.setAttribute('aria-label', `solo ${n}`);
-      }
-      if (out) {
-        const buses = ch.output.buses();
-        const sig = `${busSig(buses)}|${n}`;
-        if (sig !== outSig) {
-          outSig = sig;
-          out.replaceChildren(...outputOptions(buses).map((o) => el('option', { value: o.value, textContent: o.text })));
-          out.setAttribute('aria-label', `${n} output`);
-        }
-        out.hidden = buses.length === 0;
-        out.value = ch.output.get() ?? '';
-      }
-      vu.update(ch.level(), dt);
-      if (ch.volume() !== vol) fader.set((vol = ch.volume())); // a scene load or a clone can change it
-      if (pan && ch.pan() !== pn) pan.set((pn = ch.pan()));
-      const st = ch.state(anySolo);
-      mute?.setAttribute('aria-pressed', String(st.muted));
-      solo?.setAttribute('aria-pressed', String(ch.solo()));
-      limit?.setAttribute('aria-pressed', String(ch.limiter.on()));
-      node.classList.toggle('muted', st.muted);
-      node.classList.toggle('dimmed', st.dimmed);
-    },
-  };
-}
+export { stripState, moveTarget }; // `moveTarget`: one step up or down, shared with every reorderable list (js/reorder.js)
 
 /**
  * Add an insert once the audio is up. Never rejects: a failed resume is said; a chain disposed meanwhile (its bus was
@@ -214,7 +50,7 @@ export async function addInsert({ engine, chain, type, say }) {
  * The detail card of an insert chain (a bus or the master): a pedal per insert with its bypass switch, up / down and
  * remove, and an add select. It rebuilds itself whenever the chain's items change (an add, a move, a scene load).
  */
-function chainCard({ engine, chain, title, kind, nameEditor, actions = [], detail, say, extra = [] }) {
+function chainCard({ engine, chain, title, kind, nameEditor, actions = [], detail, say, extra = [], lead = [], mix = null, bg = null }) {
   const list = el('div', { className: 'inserts' });
   const add = el('select', { className: 'insert-add' });
   add.setAttribute('aria-label', 'add an insert');
@@ -229,7 +65,7 @@ function chainCard({ engine, chain, title, kind, nameEditor, actions = [], detai
     if (type) addInsert({ engine, chain, type, say });
   };
   const card = createCard({
-    kind: `chain ${kind}`, title: title(), iconName: 'fx', nameEditor, actions, detail,
+    kind: `chain ${kind}`, title: title(), iconName: kind === 'master' ? 'sound' : 'fx', nameEditor, actions, detail, lead, mix, bg,
     body: [el('div', { className: 'chain-body' }, ...extra, list, el('div', { className: 'insert-add-row' }, add))],
   });
   let sig = null;
@@ -289,32 +125,35 @@ function chainCard({ engine, chain, title, kind, nameEditor, actions = [], detai
 }
 
 /**
- * The buses section: a strip per bus and the master (always there), then an add-bus button. The modules' own volume, pan, mute and solo live on their cards. Bus and master strips open
- * a detail card with their insert chain. `update(dt)` runs every frame: it rebuilds the strips when modules or buses come
- * and go, and paints meters and states.
+ * The buses section: a card per bus and the master (always there), then an add-bus button. A card carries the channel's own
+ * [M] [S], volume and pan like a module card, with an animated background that follows its level; it opens a detail
+ * with the insert chain. `update(dt)` runs every frame: it adds and removes cards as buses come and go and paints states.
  */
 export function mountMixer({ engine, container, detail, say, nameEditor }) {
-  const strips = el('div', { className: 'mixer-strips' });
-  container.append(strips);
-  const chains = new Map(); // bus id -> { card, update, bus }
-  const lastOpen = new Map(); // card -> was open last frame (to give focus back to its strip)
-  let stripList = [];
-  let sig = null;
+  const chains = new Map(); // bus id -> { card, update, bus, mix, viz }
 
   const limiter = createSwitch({ label: 'limiter', on: engine.masterBus.limiter, onToggle: () => engine.masterBus.setLimiter(!engine.masterBus.limiter) });
   const limiterRow = el('div', { className: 'limiter-row' }, el('span', { textContent: 'limiter' }), limiter.node);
-  const master = chainCard({ engine, chain: engine.masterBus.chain, title: () => 'master', kind: 'master', nameEditor: el('span', { textContent: 'master' }), detail, say, extra: [limiterRow] });
+  const masterMix = createMasterMix(engine);
+  const masterViz = createCardViz('bus');
+  const master = chainCard({
+    engine, chain: engine.masterBus.chain, title: () => 'master', kind: 'master', nameEditor: el('span', { textContent: 'master' }), detail, say,
+    extra: [limiterRow], lead: masterMix.lead, mix: masterMix.row, bg: masterViz.node,
+  });
   container.append(master.card.node);
 
   function addBusPanel(bus) {
     if (chains.has(bus.id)) return;
     // the name editor works on a stand-in, so a rename goes through the engine (which cleans it)
     const named = { get name() { return bus.name; }, set name(v) { engine.renameBus(bus, v); }, get type() { return bus.name; } };
+    const mix = createBusMix(engine, bus);
+    const viz = createCardViz('bus');
     const entry = chainCard({
       engine, chain: bus.chain, title: () => bus.name, kind: 'bus', nameEditor: nameEditor(named), detail, say,
       actions: [iconButton('trash', { label: 'delete bus', onClick: () => removeBusPanel(bus.id) })],
+      lead: mix.lead, mix: mix.row, bg: viz.node,
     });
-    chains.set(bus.id, { ...entry, bus });
+    chains.set(bus.id, { ...entry, bus, mix, viz });
     container.append(entry.card.node);
   }
 
@@ -325,7 +164,6 @@ export function mountMixer({ engine, container, detail, say, nameEditor }) {
       entry.dispose();
       entry.card.node.remove();
       chains.delete(id);
-      lastOpen.delete(entry.card);
     }
     if (engine.buses.some((b) => b.id === id)) engine.removeBus(id);
   }
@@ -344,37 +182,7 @@ export function mountMixer({ engine, container, detail, say, nameEditor }) {
 
   container.parentElement?.querySelector('.section-title')?.append(addBusBtn); // the plus sits in the section title like the others
 
-  function rebuild() {
-    const anyBus = engine.buses.length > 0;
-    const busStrip = (bus) => ({
-      card: chains.get(bus.id)?.card,
-      strip: createStrip({
-        kind: 'bus', name: () => bus.name, level: () => engine.busLevel(bus), open: () => detail.open(chains.get(bus.id).card),
-        volume: () => bus.volume, setVolume: (v) => engine.setBusVolume(bus, v),
-        pan: () => bus.pan, setPan: (v) => engine.setBusPan(bus, v),
-        muted: () => bus.muted, setMuted: (on) => engine.setBusMute(bus, on),
-        solo: () => bus.solo, setSolo: (on) => engine.setBusSolo(bus, on),
-        state: (anySolo) => stripState({ muted: bus.muted, solo: engine.soloPlays(bus) }, anySolo),
-      }),
-    });
-    const masterStrip = createStrip({
-      kind: 'master', name: () => 'master', level: () => engine.masterLevel(), open: () => detail.open(master.card),
-      volume: () => engine.masterBus.volume, setVolume: (v) => engine.setMasterVolume(v),
-      limiter: { on: () => engine.masterBus.limiter, set: (on) => engine.masterBus.setLimiter(on) },
-      muted: () => engine.masterBus.muted, setMuted: (on) => engine.masterBus.setMuted(on),
-      state: () => ({ muted: engine.masterBus.muted, dimmed: false }),
-    });
-    stripList = [
-      ...engine.buses.map(busStrip),
-      { strip: masterStrip, card: master.card },
-    ];
-    const sep = () => el('span', { className: 'strip-sep', role: 'separator' });
-    strips.replaceChildren(
-      ...stripList.slice(0, -1).map((s) => s.strip.node),
-      ...(anyBus ? [sep()] : []),
-      masterStrip.node);
-  }
-
+  let t0 = performance.now();
   return {
     addBusPanel,
     removeBusPanel,
@@ -382,23 +190,18 @@ export function mountMixer({ engine, container, detail, say, nameEditor }) {
       // buses the engine no longer has (or got without a panel) are brought in line first
       for (const id of [...chains.keys()]) if (!engine.buses.some((b) => b.id === id)) removeBusPanel(id);
       for (const bus of engine.buses) addBusPanel(bus);
-      const s = stripsSig([], engine.buses); // modules carry their own volume, pan, mute and solo on their cards
-      if (s !== sig) {
-        sig = s;
-        rebuild();
-      }
-      const anySolo = engine.anySolo();
-      for (const { strip, card } of stripList) {
-        strip.update(dt, anySolo);
-        if (!card) continue;
-        const open = card.node.classList.contains('open');
-        // the card's own name button is hidden in the mixer: give focus back to the strip that opened it
-        if (lastOpen.get(card) && !open && (document.activeElement === document.body || !document.activeElement)) strip.focusName();
-        lastOpen.set(card, open);
-      }
+      const t = (performance.now() - t0) / 1000;
+      const m = masterMix.update(engine.anySolo());
+      master.card.node.classList.toggle('stopped', m);
+      masterViz.update(t, dt, { active: !m, level: engine.masterLevel() });
       master.update();
       limiter.set(engine.masterBus.limiter);
-      for (const c of chains.values()) c.update();
+      for (const c of chains.values()) {
+        const silenced = c.mix.update();
+        c.card.node.classList.toggle('stopped', silenced);
+        c.viz.update(t, dt, { active: !silenced, level: engine.busLevel(c.bus) });
+        c.update();
+      }
     },
   };
 }
