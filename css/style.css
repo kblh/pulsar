@@ -131,7 +131,7 @@ header.bar button { min-height: 44px; min-width: 44px; color: var(--accent); }
 }
 .card.open::before, .card.open::after { display: none; }
 .card.open .card-head {
-  position: sticky; top: 0; z-index: 1; flex-wrap: wrap; gap: 0 8px; margin: 0 calc(var(--pad-r) * -1) 8px calc(var(--pad-l) * -1);
+  position: sticky; top: 0; z-index: 3; flex-wrap: wrap; gap: 0 8px; margin: 0 calc(var(--pad-r) * -1) 8px calc(var(--pad-l) * -1);
   padding: 0 var(--pad-r) 0 var(--pad-l); background: var(--bg); border-bottom: 1px solid var(--line);
 }
 /* section tabs of a module detail: on a small screen one section at a time, the icons in the sticky header, a slimmer header */
