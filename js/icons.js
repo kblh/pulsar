@@ -1,6 +1,7 @@
 /** Line icons on a 24 x 24 grid. Stroke only, drawn in `currentColor`, so CSS colours them. */
 export const ICON_PATHS = {
   check: 'M5 12l5 5L20 7',
+  chevron: 'M6 15l6-6 6 6',
   clock: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7v5l3 2',
   clone: 'M9 9h11v11H9zM5 15V4h11',
   close: 'M6 6l12 12M18 6L6 18',
@@ -20,6 +21,7 @@ export const ICON_PATHS = {
   load: 'M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v1H3zM3 10h18l-2 8a2 2 0 0 1-2 1.5H5a2 2 0 0 1-2-2z',
   menu: 'M4 7h16M4 12h16M4 17h16',
   metronome: 'M9 3h6l4 18H5zM12 17L16 8M10 14h4',
+  minus: 'M5 12h14',
   mute: 'M11 5L6 9H3v6h3l5 4zM16 9l5 6M21 9l-5 6',
   new: 'M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5M12 12v6M9 15h6',
   next: 'M6 5l9 7-9 7zM18 5v14',

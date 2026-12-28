@@ -1126,20 +1126,35 @@ export function mountUi({ engine, effectsEl, mixerEl = null, modulesEl, synthsEl
   tempoToggle.onclick = () => engine.setTempo({ on: !engine.tempo.on });
   const tempoInput = el('input', { type: 'number', className: 'bpm-input', min: TEMPO_MIN, max: TEMPO_MAX, step: 1, value: engine.tempo.bpm });
   tempoInput.setAttribute('aria-label', 'global bpm');
-  tempoInput.onchange = () => {
-    const v = Number(tempoInput.value);
+  const setBpm = (v) => {
     if (Number.isFinite(v)) engine.setTempo({ bpm: v });
     tempoInput.value = engine.tempo.bpm;
   };
-  // The global key: while it is on, every melodic, synth and drone module plays in this root and scale.
+  tempoInput.onchange = () => setBpm(Number(tempoInput.value));
+  const bpmDown = iconButton('minus', { label: 'slower' });
+  bpmDown.onclick = () => setBpm(engine.tempo.bpm - 1);
+  const bpmUp = iconButton('plus', { label: 'faster' });
+  bpmUp.onclick = () => setBpm(engine.tempo.bpm + 1);
   const keyToggle = iconButton('scale', { label: 'global scale' });
   keyToggle.onclick = () => engine.setKey({ on: !engine.key.on });
   const keyRoot = select(ROOTS, engine.key.root, (root) => engine.setKey({ root }));
   const keyScale = select(Object.keys(SCALES), engine.key.scale, (scale) => engine.setKey({ scale }));
   keyRoot.setAttribute('aria-label', 'global root');
   keyScale.setAttribute('aria-label', 'global scale');
-  const keyBox = el('span', { className: 'key-box' }, keyRoot, keyScale);
-  transportEl.append(global, tempoToggle, tempoInput, keyToggle, keyBox);
+  // The bar itself only reports what is shared; the controls live in a panel that opens upwards.
+  const bpmInfo = el('span', { className: 'transport-info bpm-info' });
+  const keyInfo = el('span', { className: 'transport-info key-info' });
+  const expand = iconButton('chevron', { label: 'tempo and scale', className: 'expand' });
+  expand.setAttribute('aria-expanded', 'false');
+  const panel = el('div', { className: 'transport-panel', hidden: true },
+    el('div', { className: 'transport-row' }, tempoToggle, bpmDown, tempoInput, bpmUp),
+    el('div', { className: 'transport-row' }, keyToggle, keyRoot, keyScale));
+  expand.onclick = () => {
+    const open = panel.hidden;
+    panel.hidden = !open;
+    expand.setAttribute('aria-expanded', String(open));
+  };
+  transportEl.append(panel, el('div', { className: 'transport-main' }, global, bpmInfo, keyInfo, expand));
   let tempoSig = '';
   let keySig = '';
   document.addEventListener('keydown', (e) => {
@@ -1165,6 +1180,7 @@ export function mountUi({ engine, effectsEl, mixerEl = null, modulesEl, synthsEl
       tempoToggle.setAttribute('aria-pressed', String(t.on));
       if (document.activeElement !== tempoInput) tempoInput.value = t.bpm;
       transportEl.classList.toggle('tempo-on', t.on);
+      bpmInfo.textContent = t.on ? `${t.bpm} bpm` : '';
       document.body.classList.toggle('tempo-on', t.on);
       for (const r of document.querySelectorAll('.bpm-row')) {
         if (t.on) r.title = 'global BPM is on'; else r.removeAttribute('title');
@@ -1178,6 +1194,7 @@ export function mountUi({ engine, effectsEl, mixerEl = null, modulesEl, synthsEl
       keyRoot.value = k.root;
       keyScale.value = k.scale;
       transportEl.classList.toggle('key-on', k.on);
+      keyInfo.textContent = k.on ? `${k.root} ${k.scale}` : '';
     }
     const sig = engine.effects.map((fx) => `${fx.id}:${fx.name}`).join();
     if (sig !== effectsSig) {
