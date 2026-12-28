@@ -81,13 +81,12 @@ header.bar button { min-height: 44px; min-width: 44px; color: var(--accent); }
 .card.effect:not(.open) .card-title { display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; }
 .card.effect:not(.open) .card-title { letter-spacing: 0; font-size: 12px; }
 .card.effect:not(.open) .card-name { text-overflow: clip; }
-.card.effect:not(.open) .card-icon { margin: 0; }
 .card.effect:not(.open) .card-icon .icon { width: 30px; height: 30px; }
 .card.effect:not(.open) .card-name { text-align: center; }
 /* a synth's name has the on / off switch at its end */
 .card.synth .card-title { display: flex; align-items: center; gap: 4px; }
 .card.synth .card-title > .switch { margin-left: auto; }
-.card.effect:not(.open) .card-head > .switch { order: 2; align-self: center; margin-top: auto; }
+.card.effect:not(.open) .card-head > .switch { order: 0; align-self: flex-start; }
 
 /* a stopped module or a bypassed effect is plainly off: dashed grey frame, dim text and a muted play button; a running one keeps the accent */
 .card.stopped:not(.open) { border-style: dashed; border-color: var(--dim); background: var(--panel); }
@@ -536,3 +535,18 @@ body.tempo-on .bpm-row, .key-overridden { opacity: 0.45; }
 /* the sequence card: play and name on top, "part n/m" and the progress bar as a row under them */
 .card-mix.seq-quick { width: auto; display: flex; gap: 12px; }
 .card-mix .seq-progress { flex: 1; height: 6px; }
+
+/* the buttons keep clear of the top edge */
+.card.module:not(.open) .card-head, .card.chain:not(.open) .card-head, .card.sequence:not(.open) .card-head { padding-top: 8px; }
+/* the grip to drag a card by sits in the top right corner; on an effect the on / off dot is top left and the name at the bottom */
+.card:not(.open) .card-grip { position: absolute; top: 0; right: 0; margin: 0; min-width: 36px; min-height: 36px; }
+.card.open .card-grip { display: none; }
+.card.effect:not(.open) .card-title { order: 2; margin-top: auto; }
+/* an effect: the on / off dot and the grip share one line (both boxes 44px tall from the top edge) */
+.card.effect:not(.open) .card-head { padding-top: 0; }
+.card.effect:not(.open) .card-grip { min-height: 44px; }
+/* ... and closer to the corners */
+.card.effect:not(.open) .card-head > .switch { margin-left: -14px; }
+.card.effect:not(.open) .card-grip { min-width: 28px; }
+/* the head sits inside the card's side padding: the grip reaches out to the card edge */
+.card:not(.open) .card-grip { right: -12px; }

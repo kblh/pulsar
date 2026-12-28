@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { reorderIndex, moveTarget, makeReorderable, adjacentSteps, dragHandle } from '../js/reorder.js';
+import { reorderIndex, moveTarget, makeReorderable, adjacentSteps, dragHandle, applyOrder } from '../js/reorder.js';
 
 // five rows of 40 px with an 8 px gap: 0-40, 48-88, 96-136, 144-184, 192-232
 const rows = Array.from({ length: 5 }, (_, i) => ({ top: i * 48, bottom: i * 48 + 40, left: 0, right: 300 }));
@@ -287,4 +287,18 @@ test('the drag grip is hidden from assistive tech (the up / down buttons are the
   const h = dragHandle();
   assert.equal(h.getAttribute('aria-hidden'), 'true');
   assert.ok(h.classList.contains('drag-handle'));
+});
+
+test('applyOrder reorders the listed items in their own slots and leaves the others', () => {
+  const list = [{ id: 'a' }, { id: 'synth' }, { id: 'b' }, { id: 'c' }];
+  applyOrder(list, ['c', 'a', 'b']);
+  assert.deepEqual(list.map((x) => x.id), ['c', 'synth', 'a', 'b']);
+});
+
+test('applyOrder takes numbers and strings alike, and ignores a list that does not match', () => {
+  const list = [{ id: 1 }, { id: 2 }];
+  applyOrder(list, ['2', '1']);
+  assert.deepEqual(list.map((x) => x.id), [2, 1]);
+  applyOrder(list, ['1', '9']);
+  assert.deepEqual(list.map((x) => x.id), [2, 1]);
 });

@@ -178,3 +178,34 @@ export function makeReorderable(listEl, { handleSelector, onMove, rows, controls
     steps.length = 0;
   };
 }
+
+/** Puts the items of `list` whose ids are in `ids` into that order, in place, each group in the slots those items held (others stay put). */
+export function applyOrder(list, ids) {
+  const want = ids.map(String);
+  const slots = [];
+  list.forEach((x, i) => { if (want.includes(String(x.id))) slots.push(i); });
+  const byId = new Map(list.map((x) => [String(x.id), x]));
+  const sorted = want.map((id) => byId.get(id)).filter(Boolean);
+  if (sorted.length !== slots.length) return list;
+  slots.forEach((slot, k) => { list[slot] = sorted[k]; });
+  return list;
+}
+
+/**
+ * Cards in `container` can be dragged by their `.card-grip` to a new place. A card takes part when its node has `dataset.id`
+ * (the master card has none). On a drop the nodes are moved and `list` (the engine's own array) is put in the same order.
+ */
+export function reorderCards(container, list) {
+  const cards = () => [...container.children].filter((n) => n.classList.contains('card') && n.dataset.id !== undefined);
+  return makeReorderable(container, {
+    handleSelector: '.card-grip',
+    rows: cards,
+    onMove(from, to) {
+      const nodes = cards();
+      const [moved] = nodes.splice(from, 1);
+      nodes.splice(to, 0, moved);
+      for (const n of nodes) container.append(n);
+      applyOrder(list, nodes.map((n) => n.dataset.id));
+    },
+  });
+}

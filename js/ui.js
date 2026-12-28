@@ -38,7 +38,7 @@ import { createMelodicModule, createRhythmicModule, createDroneModule, createSyn
 import { createPlayPads } from './play-pads.js';
 import { createSectionNav } from './section-nav.js';
 import { mountMixer } from './mixer-ui.js';
-import { makeReorderable, dragHandle, adjacentSteps } from './reorder.js';
+import { makeReorderable, dragHandle, adjacentSteps, reorderCards } from './reorder.js';
 
 
 function el(tag, props = {}, ...children) {
@@ -775,11 +775,11 @@ export function mountUi({ engine, effectsEl, mixerEl = null, modulesEl, synthsEl
       },
     });
     const controls = pedal.node;
-    const viz = createCardViz('effect');
+    const viz = createCardViz(`effect:${fx.type}`);
     const card = createCard({
       kind: 'effect',
       title: fx.name,
-      iconName: 'fx',
+      grip: true,
       nameEditor: el('span', {}, `${fx.id} `, nameEditor(fx)),
       lead: [bypass.node],
       bg: viz.node,
@@ -787,6 +787,7 @@ export function mountUi({ engine, effectsEl, mixerEl = null, modulesEl, synthsEl
       body: [controls],
       detail,
     });
+    card.node.dataset.id = String(fx.id);
     fxCards.set(fx.id, { card, fx, bypass, pedal, viz });
     effectsEl.append(card.node);
   }
@@ -861,6 +862,7 @@ export function mountUi({ engine, effectsEl, mixerEl = null, modulesEl, synthsEl
       iconName: { melodic: 'note', rhythmic: 'drum', drone: 'wave', synth: 'pads' }[m.type],
       title: `${m.name}`,
       nameEditor: nameEditor(m),
+      grip: true,
       lead: mix.lead,
       trail: synthOn ? [synthOn.node] : [],
       mix: mix.row,
@@ -870,6 +872,7 @@ export function mountUi({ engine, effectsEl, mixerEl = null, modulesEl, synthsEl
       detail,
     });
     createSectionNav({ scroller: card.node, head: card.node.querySelector('.card-head'), groups: [...card.node.querySelectorAll('.group')] });
+    card.node.dataset.id = String(m.id);
     (isSynth && synthsEl ? synthsEl : modulesEl).append(card.node);
     panels.set(m.id, { card, rows: [...rows, ...live], module: m, mix, viz, synthOn, syncOutput: output.update });
   }
@@ -976,6 +979,7 @@ export function mountUi({ engine, effectsEl, mixerEl = null, modulesEl, synthsEl
       },
     });
   };
+  for (const [el, list] of [[synthsEl, engine.modules], [modulesEl, engine.modules], [effectsEl, engine.effects]]) if (el) reorderCards(el, list);
   sectionAdd(synthsEl, 'add synth', ['synth']);
   sectionAdd(modulesEl, 'add module', ['modules']);
   sectionAdd(effectsEl, 'add effect', ['fx']);

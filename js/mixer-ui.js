@@ -9,7 +9,7 @@ import { MAX_INSERTS } from './insert-chain.js';
 import { FX_TYPES, FX_NEEDS_WORKLET } from './fx.js';
 import { FX_LABELS } from './fx-fields.js';
 import { outputOptions, busSig } from './sends.js';
-import { makeReorderable, moveTarget, dragHandle } from './reorder.js';
+import { makeReorderable, moveTarget, dragHandle, reorderCards } from './reorder.js';
 
 function el(tag, props = {}, ...children) {
   const e = Object.assign(document.createElement(tag), props);
@@ -50,7 +50,7 @@ export async function addInsert({ engine, chain, type, say }) {
  * The detail card of an insert chain (a bus or the master): a pedal per insert with its bypass switch, up / down and
  * remove, and an add select. It rebuilds itself whenever the chain's items change (an add, a move, a scene load).
  */
-function chainCard({ engine, chain, title, kind, nameEditor, actions = [], detail, say, extra = [], lead = [], mix = null, bg = null }) {
+function chainCard({ engine, chain, title, kind, nameEditor, actions = [], detail, say, extra = [], lead = [], mix = null, bg = null, grip = false }) {
   const list = el('div', { className: 'inserts' });
   const add = el('select', { className: 'insert-add' });
   add.setAttribute('aria-label', 'add an insert');
@@ -65,7 +65,7 @@ function chainCard({ engine, chain, title, kind, nameEditor, actions = [], detai
     if (type) addInsert({ engine, chain, type, say });
   };
   const card = createCard({
-    kind: `chain ${kind}`, title: title(), iconName: kind === 'master' ? 'sound' : 'fx', nameEditor, actions, detail, lead, mix, bg,
+    kind: `chain ${kind}`, title: title(), iconName: kind === 'master' ? 'sound' : 'fx', nameEditor, actions, detail, lead, mix, bg, grip,
     body: [el('div', { className: 'chain-body' }, ...extra, list, el('div', { className: 'insert-add-row' }, add))],
   });
   let sig = null;
@@ -151,8 +151,9 @@ export function mountMixer({ engine, container, detail, say, nameEditor }) {
     const entry = chainCard({
       engine, chain: bus.chain, title: () => bus.name, kind: 'bus', nameEditor: nameEditor(named), detail, say,
       actions: [iconButton('trash', { label: 'delete bus', onClick: () => removeBusPanel(bus.id) })],
-      lead: mix.lead, mix: mix.row, bg: viz.node,
+      lead: mix.lead, mix: mix.row, bg: viz.node, grip: true,
     });
+    entry.card.node.dataset.id = String(bus.id);
     chains.set(bus.id, { ...entry, bus, mix, viz });
     container.append(entry.card.node);
   }
@@ -180,6 +181,7 @@ export function mountMixer({ engine, container, detail, say, nameEditor }) {
     try { addBusPanel(engine.addBus()); } catch { say('could not add the bus'); }
   };
 
+  reorderCards(container, engine.buses); // the master has no id on its node, so it stays first
   container.parentElement?.querySelector('.section-title')?.append(addBusBtn); // the plus sits in the section title like the others
 
   let t0 = performance.now();

@@ -156,21 +156,114 @@ const MOTIFS = {
     ctx.lineTo(x, h * 0.9);
     ctx.stroke();
   },
-  /** An effect that is on: a turning hexagon in a ring. It does not follow a level (an effect has no meter yet). */
+  /** An effect that is on: a turning hexagon in a ring (the default, and what an effect without a motif of its own gets). */
   effect(ctx, w, h, t, p) {
     const cx = w / 2;
-    const cy = h * 0.55;
+    const cy = h * 0.5;
     const r = Math.min(w, h) * 0.38;
     hexagon(ctx, cx, cy, r, t * 0.4, 0.5);
     hexagon(ctx, cx, cy, r * 0.62, -t * 0.6, 0.35 + 0.2 * p);
     arc(ctx, cx, cy, r * 1.2, t * 0.5, 1.6, 0.35, 1.5);
     arc(ctx, cx, cy, r * 1.2, t * 0.5 + Math.PI, 1.0, 0.25, 1.5);
   },
+  /** Echoes: a hexagon repeated to the right, each fainter and smaller than the last, and the row marches on. */
+  'effect:delay'(ctx, w, h, t) {
+    const r = Math.min(w, h) * 0.2;
+    const step = r * 0.9;
+    const phase = (t * 0.6) % 1;
+    for (let i = 0; i < 4; i++) {
+      const k = i + phase;
+      hexagon(ctx, w * 0.3 + k * step, h * 0.5, r * (1 - k * 0.15), 0, Math.max(0, 0.75 - k * 0.2));
+    }
+  },
+  /** A tail: hexagons spreading outward from the centre and fading away. */
+  'effect:reverb'(ctx, w, h, t) {
+    const r = Math.min(w, h) * 0.55;
+    for (let i = 0; i < 4; i++) {
+      const k = (t * 0.3 + i / 4) % 1;
+      hexagon(ctx, w / 2, h * 0.5, r * (0.1 + k * 0.9), k * 0.8, (1 - k) * 0.7);
+    }
+  },
+  /** Bands: bars rising and falling inside a hexagon. */
+  'effect:eq'(ctx, w, h, t) {
+    const r = Math.min(w, h) * 0.4;
+    const cy = h * 0.5;
+    hexagon(ctx, w / 2, cy, r, Math.PI / 6, 0.4);
+    ctx.globalAlpha = 0.6;
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    for (let i = 0; i < 5; i++) {
+      const x = w / 2 + (i - 2) * r * 0.32;
+      const half = r * 0.55 * (0.2 + 0.8 * barWave(i, t));
+      ctx.moveTo(x, cy + half);
+      ctx.lineTo(x, cy - half);
+    }
+    ctx.stroke();
+  },
+  /** Voices: three hexagons turning a hair apart, so they drift in and out of step. */
+  'effect:chorus'(ctx, w, h, t) {
+    const r = Math.min(w, h) * 0.36;
+    for (let i = 0; i < 3; i++) hexagon(ctx, w / 2, h * 0.5, r * (1 - i * 0.04), t * (0.35 + i * 0.07) + i * 0.2, 0.5 - i * 0.08);
+  },
+  /** Pitch wobble: a hexagon whose corners swing in and out. */
+  'effect:vibrato'(ctx, w, h, t) {
+    const r = Math.min(w, h) * 0.38;
+    for (let layer = 0; layer < 2; layer++) {
+      ctx.globalAlpha = layer ? 0.3 : 0.6;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      for (let i = 0; i <= 6; i++) {
+        const a = (i / 6) * TAU + layer * 0.5;
+        const rr = r * (layer ? 0.7 : 1) * (1 + 0.14 * Math.sin(t * 5 + i * 1.6 + layer));
+        ctx[i ? 'lineTo' : 'moveTo'](w / 2 + Math.cos(a) * rr, h * 0.5 + Math.sin(a) * rr);
+      }
+      ctx.stroke();
+    }
+  },
+  /** Level pulse: a hexagon that swells and fades in time, a second one the other way round. */
+  'effect:tremolo'(ctx, w, h, t) {
+    const r = Math.min(w, h) * 0.38;
+    const s = 0.5 + 0.5 * Math.sin(t * 5);
+    hexagon(ctx, w / 2, h * 0.5, r * (0.7 + 0.3 * s), 0, 0.2 + 0.6 * s);
+    hexagon(ctx, w / 2, h * 0.5, r * (1 - 0.3 * s), Math.PI / 6, 0.2 + 0.4 * (1 - s));
+  },
+  /** Clipping: a wave squashed flat on top and bottom, in a hexagon. */
+  'effect:distortion'(ctx, w, h, t) {
+    const r = Math.min(w, h) * 0.4;
+    const cy = h * 0.5;
+    hexagon(ctx, w / 2, cy, r, Math.PI / 6, 0.4);
+    ctx.globalAlpha = 0.75;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    for (let x = -r * 0.85; x <= r * 0.85; x += 2) {
+      const y = Math.max(-1, Math.min(1, 2.6 * Math.sin(x * 0.12 - t * 4))) * r * 0.4;
+      ctx[x > -r * 0.85 ? 'lineTo' : 'moveTo'](w / 2 + x, cy - y);
+    }
+    ctx.stroke();
+  },
+  /** Bit crushing: the same wave drawn in coarse steps, in a hexagon. */
+  'effect:bitcrusher'(ctx, w, h, t) {
+    const r = Math.min(w, h) * 0.4;
+    const cy = h * 0.5;
+    hexagon(ctx, w / 2, cy, r, Math.PI / 6, 0.4);
+    ctx.globalAlpha = 0.75;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    const cell = r * 0.2;
+    let first = true;
+    for (let x = -r * 0.85; x < r * 0.85; x += cell) {
+      const y = Math.round(Math.sin(x * 0.09 - t * 3) * 3) / 3 * r * 0.4;
+      ctx[first ? 'moveTo' : 'lineTo'](w / 2 + x, cy - y);
+      ctx.lineTo(w / 2 + x + cell, cy - y);
+      first = false;
+    }
+    ctx.stroke();
+  },
 };
 
-/** A canvas for a card behind its content. `kind` is 'melodic', 'rhythmic', 'drone', 'synth', 'bus', 'sequence' or 'effect'. */
+/** A canvas for a card behind its content. `kind` is 'melodic', 'rhythmic', 'drone', 'synth', 'bus', 'sequence', 'effect' or 'effect:<type>' (a motif per effect type). */
 export function createCardViz(kind) {
-  const motif = MOTIFS[kind] ?? MOTIFS.drone;
+  const motif = MOTIFS[kind] ?? (kind.startsWith('effect') ? MOTIFS.effect : MOTIFS.drone);
   const node = document.createElement('canvas');
   node.className = 'card-viz';
   node.setAttribute('aria-hidden', 'true');
@@ -213,7 +306,8 @@ export function createCardViz(kind) {
         state.rings = [];
         return;
       }
-      const flat = kind === 'effect' || kind === 'sequence'; // no level to follow
+      const fx = kind.startsWith('effect');
+      const flat = fx || kind === 'sequence'; // no level to follow
       const target = flat ? 0.5 : levelToPosition(level);
       const before = pos;
       pos = ballistics(pos, target, dt);
@@ -229,7 +323,7 @@ export function createCardViz(kind) {
       ctx.clearRect(0, 0, w, h);
       ctx.strokeStyle = color;
       ctx.lineCap = 'round';
-      motif(ctx, w, h, t, kind === 'effect' ? 0.5 + 0.3 * Math.sin(t * 2) : flat ? 0.5 : pos, state);
+      motif(ctx, w, h, t, fx ? 0.5 + 0.3 * Math.sin(t * 2) : flat ? 0.5 : pos, state);
       ctx.globalAlpha = 1;
     },
   };
