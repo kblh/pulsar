@@ -66,6 +66,7 @@ function fakeEngine({ stopped = false, failAddModule = [], failSetVolume = [], f
     setPan(m, v) { m.pan = v; log.push('pan'); },
     setSend(m, slot, patch) { Object.assign(m.sends[slot], patch); log.push('send'); },
     toggle(m) { m.running = !m.running; log.push(`toggle:${m.type}`); },
+    haltModule(m) { this.setRunning(m, false); },
     setRunning(m, on) { if (m.running !== on) { m.running = on; log.push(`toggle:${m.type}`); } },
     tempoCalls: [],
     keyCalls: [],

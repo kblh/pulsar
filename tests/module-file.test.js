@@ -24,15 +24,16 @@ test('serializeModule keeps what the module was set to, without sends', () => {
   mel.volume = 0.7;
   mel.pan = -0.3;
   mel.sends = [{ fx: 'fx1', level: 0.9 }, ...sends().slice(1)];
-  mel.running = false;
+  mel.muted = true;
   const data = serializeModule(mel);
   assert.deepEqual(Object.keys(data).sort(), ['name', 'pan', 'params', 'running', 'type', 'volume']);
   assert.deepEqual([data.type, data.name, data.volume, data.pan, data.running], ['melodic', 'bass', 0.7, -0.3, false]);
   assert.notEqual(data.params, mel.params, 'a copy');
   assert.deepEqual(data.params, JSON.parse(JSON.stringify(mel.params)));
   const stoppedByAll = createDroneModule();
-  stoppedByAll.running = false;
-  assert.equal(serializeModule(stoppedByAll, () => true).running, true, 'stop all is not a hand-made stop');
+  stoppedByAll.running = false; // [stop all] halts the module, but that is not a mute
+  assert.equal(serializeModule(stoppedByAll).running, true, 'stop all is not part of the scene');
+  stoppedByAll.muted = true;
   assert.equal(serializeModule(stoppedByAll).running, false);
 });
 

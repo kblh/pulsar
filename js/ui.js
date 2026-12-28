@@ -790,9 +790,9 @@ export function mountUi({ engine, effectsEl, mixerEl = null, modulesEl, synthsEl
 
   function addPanel(m) {
     const isSynth = m.type === 'synth'; // played by hand: no start / stop
-    // A synth is switched on or off like an effect (only one is on at a time); the other modules start and stop.
+    // A synth is switched on or off like an effect (only one is on at a time); the other modules keep running and are muted or unmuted.
     const synthOn = isSynth ? createSwitch({ label: 'synth on', on: m.running, onToggle: () => { engine.setRunning(m, !m.running); synthOn.set(m.running); } }) : null;
-    const toggle = isSynth ? null : iconButton('play', { label: 'start', className: 'play', onClick: () => engine.toggle(m) });
+    const toggle = isSynth ? null : iconButton('sound', { label: 'mute', className: 'play', onClick: () => engine.toggle(m) });
     const remove = { icon: 'trash', label: 'remove', onSelect: () => removeModulePanel(m.id) };
     const cloneBtn = {
       icon: 'clone',
@@ -1215,12 +1215,13 @@ export function mountUi({ engine, effectsEl, mixerEl = null, modulesEl, synthsEl
     for (const { card, rows, module, toggle, synthOn, vu, syncOutput } of panels.values()) {
       syncOutput();
       card.setTitle(`${module.name}`);
-      const state = module.running ? 'running' : 'stopped';
-      if (toggle || synthOn) card.node.classList.toggle('stopped', !module.running);
+      const on = engine.isPlaying(module);
+      const state = on ? 'running' : 'stopped';
+      if (toggle || synthOn) card.node.classList.toggle('stopped', !on);
       if (synthOn) synthOn.set(module.running);
       if (toggle && toggle.dataset.state !== state) {
         toggle.dataset.state = state;
-        setIcon(toggle, module.running ? 'stop' : 'play', module.running ? 'stop' : 'start');
+        setIcon(toggle, on ? 'sound' : 'mute', on ? 'mute' : 'unmute');
       }
       if (card.node.classList.contains('open')) rows.forEach((r) => r.update(module.playhead));
       else vu.update(engine.level(module), dt);

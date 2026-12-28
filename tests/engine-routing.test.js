@@ -229,3 +229,31 @@ test('a bus mute silences the modules playing into it, sends included; moving in
   engine.setBusMute(bus, false);
   assert.equal(lastTarget(groupMuteOf(a).gain), 1);
 });
+
+test('the card toggle only mutes and unmutes a module, [stop all] is what stops it', (t) => {
+  const { engine, ms } = setup(t, 2);
+  const [a, b] = ms;
+  a.running = true; b.running = true;
+  engine.toggle(a);
+  assert.equal(a.running, true, 'it keeps ticking');
+  assert.equal(engine.isPlaying(a), false);
+  assert.ok(silent(a));
+  engine.toggle(a);
+  assert.equal(engine.isPlaying(a), true);
+  engine.stopAll(); // only this one really stops them
+  assert.ok(ms.every((m) => !m.running));
+  engine.playAll();
+  assert.ok(ms.every((m) => m.running && engine.isPlaying(m)));
+});
+
+test('the master can be muted without losing its volume', (t) => {
+  const { engine } = setup(t, 1);
+  engine.setMasterVolume(0.6);
+  engine.masterBus.setMuted(true);
+  assert.equal(engine.masterBus.muted, true);
+  assert.equal(engine.masterBus.volume, 0.6);
+  engine.setMasterVolume(0.7); // moving the fader while muted must not unmute
+  assert.equal(engine.masterBus.muted, true);
+  engine.masterBus.setMuted(false);
+  assert.equal(engine.masterBus.volume, 0.7);
+});

@@ -51,12 +51,19 @@ export function createEngine() {
     master.connect(masterMeter);
     masterBuf = new Float32Array(masterMeter.fftSize);
   }
+  let masterMuted = false; // not saved with a scene: it is a monitoring switch, not part of the sound
+  const applyMaster = () => master.gain.setTargetAtTime(masterMuted ? 0 : masterVolume, ctx.currentTime, RAMP);
   const setMasterVolume = (v) => {
     masterVolume = clampVolume(v);
-    master.gain.setTargetAtTime(masterVolume, ctx.currentTime, RAMP);
+    applyMaster();
   };
   const masterBus = {
     get volume() { return masterVolume; },
+    get muted() { return masterMuted; },
+    setMuted(on) {
+      masterMuted = !!on;
+      applyMaster();
+    },
     chain: masterChain,
     setVolume: setMasterVolume,
     get limiter() { return limiterOn; },
@@ -103,14 +110,19 @@ export function createEngine() {
   };
   /** Starts or stops a module on the sequence's behalf; like a hand-made toggle it is no longer the transport's to restart. */
   const setRunning = (m, on) => {
-    if (on && !m.running) m.start();
+    if (m.type !== 'synth') { // modules never stop, they keep their place in the bar; they are only unmuted or muted
+      m.muted = !on;
+      applyMutes();
+    } else if (on && !m.running) m.start();
     else if (!on && m.running) m.stop();
     transport.manual(m.id);
   };
+  /** What the user hears as "on": a module is on while it is not muted (it keeps ticking), the synth while it is the active one. */
+  const playing = (m) => (m.type === 'synth' ? m.running : m.muted !== true);
   const host = {
     barSeconds: () => STEPS_PER_BAR * stepDuration(tempo.state.bpm), // a bar of the global tempo
     ids: () => modules.map((m) => m.id),
-    isRunning: (id) => modules.find((m) => m.id === id)?.running === true,
+    isRunning: (id) => { const m = modules.find((x) => x.id === id); return m ? playing(m) : false; },
     setRunning: (id, on) => {
       const m = modules.find((x) => x.id === id);
       if (m) setRunning(m, on);
@@ -136,6 +148,12 @@ export function createEngine() {
       for (const m of modules) m.refreshKey?.(); // the modules keep their own settings; the key only overrides them while on
     },
     setRunning,
+    isPlaying: playing,
+    /** Stops a module outright, without muting it: [play all] starts it again. A synth is just switched off. */
+    haltModule(m) {
+      if (m.type === 'synth') return setRunning(m, false);
+      if (m.running) m.stop();
+    },
     addSequence(data) {
       if (sequence) throw new Error('there is already a sequence');
       sequence = createSequence(data ?? {}, host);
@@ -205,7 +223,8 @@ export function createEngine() {
     hasModules: () => modules.some((m) => m.type !== 'synth'), // what [play all] / [stop all] act on
     /** Hand-made start/stop from the UI. */
     toggle(m) {
-      if (m.running) m.stop(); else m.start();
+      if (modules.includes(m)) return setRunning(m, !playing(m));
+      if (m.running) m.stop(); else m.start(); // the sequence
       transport.manual(m.id);
     },
     resume: () => (ctx.state === 'running' ? Promise.resolve() : ctx.resume()),

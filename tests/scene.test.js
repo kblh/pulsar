@@ -32,7 +32,7 @@ function sample() {
   mel.pan = -0.3;
   mel.sends = [{ fx: 'fx7', level: 0.5 }, { fx: null, level: 0.3 }, { fx: 'fx3', level: 0.9 }, { fx: null, level: 0.3 }, { fx: null, level: 0.3 }];
   rhy.sends = [{ fx: 'fx99', level: 0.2 }, { fx: null, level: 0.3 }, { fx: null, level: 0.3 }, { fx: null, level: 0.3 }, { fx: null, level: 0.3 }];
-  dro.running = false;
+  dro.muted = true;
   dro.sends = Array.from({ length: 5 }, (_, i) => i).map(() => ({ fx: null, level: 0.3 })); // attached modules always have five slots
   return { modules: [mel, rhy, dro], effects };
 }
@@ -146,14 +146,13 @@ test('validateScene limits sends to five and remaps indexes after dropped effect
   assert.deepEqual(scene.modules[1].sends, [{ fx: null, level: 0.5 }, { fx: null, level: 0.3 }, { fx: null, level: 0.3 }, { fx: null, level: 0.3 }, { fx: null, level: 0.3 }]);
 });
 
-test('serializeScene records modules stopped by [stop all] as running', () => {
-  const { modules, effects } = sample(); // the drone has running = false
-  const byTransport = new Set([modules[2]]);
-  const scene = serializeScene({ modules, effects, stoppedByTransport: (m) => byTransport.has(m) });
-  assert.equal(scene.modules[2].running, true);
-  const byHand = serializeScene({ modules, effects, stoppedByTransport: () => false });
-  assert.equal(byHand.modules[2].running, false);
-  assert.equal(serializeScene({ modules, effects }).modules[2].running, false); // option is optional
+test('serializeScene records [stop all] as running and a mute as not running', () => {
+  const { modules, effects } = sample(); // the drone is muted
+  modules[0].running = false; // stopped by [stop all]
+  const scene = serializeScene({ modules, effects });
+  assert.equal(scene.modules[0].running, true);
+  assert.equal(scene.modules[2].running, false);
+  assert.equal(scene.modules[2].muted, true);
 });
 
 test('validateScene caps modules and effects per scene and says so', () => {
@@ -391,6 +390,7 @@ function routed() {
   modules[0].muted = true;
   modules[1].busSends = [{ bus: null, level: 0 }, { bus: null, level: 0 }, { bus: null, level: 0 }];
   modules[1].muted = false;
+  modules[2].muted = false;
   return { modules, effects, buses, master };
 }
 
@@ -420,6 +420,7 @@ test('routing round-trips through serialisation and validation', () => {
 
 test('a scene without routing serializes exactly as before', () => {
   const { modules, effects } = sample();
+  for (const m of modules) m.muted = false;
   const before = JSON.stringify(serializeScene({ modules, effects }));
   for (const m of modules) { m.busSends = [{ bus: null, level: 0 }, { bus: null, level: 0 }, { bus: null, level: 0 }]; m.muted = false; }
   const after = serializeScene({ modules, effects, buses: [], master: { volume: 0.8, chain: fakeChain() } });

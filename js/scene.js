@@ -40,7 +40,7 @@ export function serializeModule(m, stoppedByTransport = () => false) {
     params: clone(m.params),
     volume: m.volume ?? 1,
     pan: m.pan ?? 0,
-    running: m.running || stoppedByTransport(m), // [stop all] is not a hand-made stop
+    running: m.type === 'synth' ? m.running : m.muted !== true, // [stop all] stops the modules for a while, it is not part of the scene
   };
 }
 
@@ -364,7 +364,8 @@ export function addModuleFromData(engine, e, { fxs = [], buses = [], stopped = f
     (e.busSends ?? []).forEach((s, slot) => engine.setBusSend(m, slot, { bus: buses[s.bus]?.id ?? null, level: s.level }));
     if (e.output !== undefined && buses[e.output]) engine.setOutput(m, buses[e.output].id);
     if (e.muted) engine.setMuted(m, true);
-    if (!e.running || stopped) engine.setRunning(m, false); // not toggle: a module registered while [stop all] is active is stopped already
+    if (!e.running) engine.setRunning(m, false); // a mute; not toggle: a module registered while [stop all] is active is stopped already
+    if (stopped) engine.haltModule(m); // built switched off: [play all] starts it
   } catch (err) {
     try { engine.removeModule(m.id); } catch { /* already gone */ }
     throw err;

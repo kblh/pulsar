@@ -371,7 +371,8 @@ export function mountMixer({ engine, container, detail, say, nameEditor, moduleC
       kind: 'master', name: () => 'master', level: () => engine.masterLevel(), open: () => detail.open(master.card),
       volume: () => engine.masterBus.volume, setVolume: (v) => engine.setMasterVolume(v),
       limiter: { on: () => engine.masterBus.limiter, set: (on) => engine.masterBus.setLimiter(on) },
-      state: () => ({ muted: false, dimmed: false }),
+      muted: () => engine.masterBus.muted, setMuted: (on) => engine.masterBus.setMuted(on),
+      state: () => ({ muted: engine.masterBus.muted, dimmed: false }),
     });
     stripList = [
       ...engine.modules.map((m) => ({ strip: moduleStrip(m), get card() { return moduleCard(m); } })),
