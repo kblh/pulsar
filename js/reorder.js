@@ -52,21 +52,42 @@ export function dragHandle(label = 'drag to reorder') {
  * Makes the `rows` of `listEl` reorderable. A drag starts only from an element matching `handleSelector` inside a row
  * (Pointer Events: mouse, pen and touch); the dragged row follows the pointer with the `reordering` class and the row
  * it would land on gets `reorder-target`. `onMove(from, to)` is called once, on the drop; Escape, a pointer cancel or a
- * lost capture drop the drag without a move. With `controlsIn(row, i)` every row also gets up / down icon buttons (the
+ * lost capture drop the drag without a move. With `between` the landing place is shown as a line between rows (`.reorder-marker`) instead of an outline on the row. With `controlsIn(row, i)` every row also gets up / down icon buttons (the
  * keyboard route) calling the same `onMove`; `focusFollows` moves the focus to the same button of the target row,
  * for lists that keep their rows and only swap their content. Returns `dispose()`, which ends a drag in progress and
  * removes every listener and button it added.
  */
-export function makeReorderable(listEl, { handleSelector, onMove, rows, controlsIn, focusFollows = true, doc = listEl.ownerDocument ?? document }) {
+export function makeReorderable(listEl, { handleSelector, onMove, rows, controlsIn, focusFollows = true, between = false, doc = listEl.ownerDocument ?? document }) {
   const rowsNow = () => (typeof rows === 'function' ? rows() : rows);
   let drag = null; // { from, to, row, handle, pointerId, startX, startY, dx, dy }
+
+  // `between`: show where the row would land as a line between two rows (a bar between columns, or a line between stacked rows)
+  const placeMarker = () => {
+    const marker = drag.marker;
+    if (!marker) return;
+    if (drag.to === drag.from) {
+      marker.hidden = true;
+      return;
+    }
+    const list = rowsNow();
+    const row = list[drag.to];
+    const after = drag.to > drag.from;
+    // layout positions (unaffected by the dragged row's transform); the list is the rows' offset parent
+    const sameLine = list.some((x, i) => i !== drag.to && Math.abs(x.offsetTop - row.offsetTop) < 8);
+    const GAP = 6;
+    marker.hidden = false;
+    marker.className = sameLine ? 'reorder-marker vertical' : 'reorder-marker horizontal';
+    if (sameLine) Object.assign(marker.style, { left: `${after ? row.offsetLeft + row.offsetWidth + GAP - 1.5 : row.offsetLeft - GAP - 1.5}px`, top: `${row.offsetTop}px`, width: '', height: `${row.offsetHeight}px` });
+    else Object.assign(marker.style, { left: `${row.offsetLeft}px`, top: `${after ? row.offsetTop + row.offsetHeight + GAP - 1.5 : row.offsetTop - GAP - 1.5}px`, width: `${row.offsetWidth}px`, height: '' });
+  };
 
   const setTarget = (to) => {
     if (drag.to === to) return;
     const list = rowsNow();
-    if (drag.to !== drag.from) list[drag.to]?.classList.remove('reorder-target');
+    if (!between && drag.to !== drag.from) list[drag.to]?.classList.remove('reorder-target');
     drag.to = to;
-    if (to !== drag.from) list[to]?.classList.add('reorder-target');
+    if (between) placeMarker();
+    else if (to !== drag.from) list[to]?.classList.add('reorder-target');
   };
 
   const onPointerMove = (e) => {
@@ -85,8 +106,9 @@ export function makeReorderable(listEl, { handleSelector, onMove, rows, controls
 
   const end = (commit) => {
     if (!drag) return;
-    const { from, to, row, handle, pointerId } = drag;
+    const { from, to, row, handle, pointerId, marker } = drag;
     setTarget(from);
+    marker?.remove();
     drag = null;
     row.classList.remove('reordering');
     row.style.transform = '';
@@ -127,7 +149,13 @@ export function makeReorderable(listEl, { handleSelector, onMove, rows, controls
     if (from < 0) return;
     e.preventDefault(); // no text selection, no focus change
     const row = rowsNow()[from];
-    drag = { from, to: from, row, handle, pointerId: e.pointerId, startX: e.clientX, startY: e.clientY, dx: 0, dy: 0 };
+    let marker = null;
+    if (between) {
+      marker = doc.createElement('div');
+      marker.hidden = true;
+      listEl.append(marker);
+    }
+    drag = { from, to: from, row, handle, pointerId: e.pointerId, startX: e.clientX, startY: e.clientY, dx: 0, dy: 0, marker };
     row.classList.add('reordering');
     handle.addEventListener('pointermove', onPointerMove);
     handle.addEventListener('pointerup', onPointerUp);
@@ -200,6 +228,7 @@ export function reorderCards(container, list) {
   return makeReorderable(container, {
     handleSelector: '.card-grip',
     rows: cards,
+    between: true,
     onMove(from, to) {
       const nodes = cards();
       const [moved] = nodes.splice(from, 1);

@@ -550,3 +550,10 @@ body.tempo-on .bpm-row, .key-overridden { opacity: 0.45; }
 .card.effect:not(.open) .card-grip { min-width: 28px; }
 /* the head sits inside the card's side padding: the grip reaches out to the card edge */
 .card:not(.open) .card-grip { right: -12px; }
+
+/* dragging a card: the landing place is a line between cards, not a frame around one */
+.cards { position: relative; }
+.reorder-marker { position: absolute; z-index: 6; pointer-events: none; background: var(--accent); box-shadow: 0 0 8px var(--glow); border-radius: 2px; }
+.reorder-marker.vertical { width: 3px; }
+.reorder-marker.horizontal { height: 3px; }
+.reorder-marker[hidden] { display: none; }
